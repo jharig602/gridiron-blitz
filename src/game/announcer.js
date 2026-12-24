@@ -208,6 +208,9 @@ function localVoices() {
  */
 function pickVoices() {
   if (!synth) return;
+  // Settings load before anybody is in the chairs. In a browser whose voices are ready at once this
+  // used to throw, and took the whole game with it: a black screen. `seatCrew` picks again.
+  if (!BOOTH.pbp?.match || !BOOTH.color?.match) return;
   const local = localVoices();
   const people = natural_ ? synth.getVoices().filter(isNatural) : [];
   if (!local.length && !people.length) return;
