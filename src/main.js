@@ -78,6 +78,7 @@ import { createSquad, activePlayer, chooseLineup, endOfPlay, chargeExertion, cha
 import { createSelectState, updateTeamSelect, drawTeamSelect } from './ui/teamselect.js';
 import { createTitleState, updateTitle, drawTitle } from './ui/title.js';
 import { createSeasonUI, updateSeasonUI, drawSeasonUI } from './ui/season.js';
+import { careerToFile, careerFromFile } from './ui/careerfile.js';
 import { createSettingsUI, updateSettingsUI, drawSettingsUI } from './ui/settings.js';
 import * as season from './season/index.js';
 import { PHASE } from './season/league.js';
@@ -459,16 +460,35 @@ function updateSavesScreen(dt) {
     if (tap.id.startsWith('slot')) { sv.index = Number(tap.id.slice(4)); tapped = 'load'; }
     else if (tap.id === 'del') tapped = 'delete';
     else if (tap.id === 'back') tapped = 'back';
+    else if (tap.id === 'tofile' || tap.id === 'fromfile') tapped = tap.id;
   }
 
   const confirm = !screenBusy() && button(p.startPressed || p.aPressed, 'Enter');
   const back = wantsBack(p.bPressed);
+  const toFile = tapped === 'tofile' || (!screenBusy() && button(p.cPressed, 'KeyE'));
+  const fromFile = tapped === 'fromfile' || (!screenBusy() && button(false, 'KeyL'));
   // Delete is a separate key, and it asks twice. Losing a ten-season league to a stray keypress
   // is not a thing a menu should be able to do.
   const del = !screenBusy() && button(p.altPressed, 'Delete', 'KeyX');
   consumeEdges(p);
 
   if (back || tapped === 'back') { setScreen('mode'); return; }
+
+  sv.noteT = Math.max(0, (sv.noteT || 0) - dt);
+  if (toFile && slots.length) {
+    const name = careerToFile(slots[sv.index].slot);
+    savesNote(name ? `SAVED TO YOUR DOWNLOADS:  ${name}` : 'THAT CAREER WOULD NOT SAVE TO A FILE', !!name);
+    return;
+  }
+  if (fromFile) {
+    const asked = careerFromFile((r) => {
+      const at = r.ok ? season.listSaves().findIndex((m) => m.slot === r.slot) : -1;
+      if (at >= 0) sv.index = at;
+      savesNote(r.ok ? 'CAREER LOADED FROM THE FILE' : r.why, r.ok);
+    });
+    if (!asked) savesNote('USE THE MOUSE OR THE L KEY FOR THAT ONE', false);
+    return;
+  }
 
   if ((del || tapped === 'delete') && slots.length) {
     const slot = slots[sv.index].slot;
@@ -492,6 +512,12 @@ function updateSavesScreen(dt) {
     setScreen('season');
     audio.blip(760, 0.1, 0.18);
   }
+}
+
+/** One line under the careers, for what just happened to a file. */
+function savesNote(text, good) {
+  Object.assign(state.saves, { note: text, noteGood: good, noteT: 9 });
+  audio.blip(good ? 760 : 240, 0.1, 0.16);
 }
 
 /**
@@ -662,6 +688,8 @@ function modeItems() {
         ? season.saveSummary() || 'Pick up your saved league where you left it.'
         : 'Choose which of your saved leagues to play.',
     });
+  } else {
+    items.push({ id: 'load', label: 'LOAD A CAREER FILE', blurb: 'Bring in a career you saved to a file from another browser or computer.' });
   }
   items.push(
     { id: 'career', label: 'NEW CAREER', blurb: 'A full season, playoffs, the Blitz Bowl, then the draft.' },
@@ -4672,16 +4700,19 @@ function drawSavesScreen(ctx) {
 
   const zones = [];
   const w = 900;
-  const h = 62;
   const x = (VIEW_W - w) / 2;
-  const y0 = 140;
+  const y0 = 128;
+  // Eight have to fit above the file buttons.
+  const step = Math.min(72, (VIEW_H - 132 - y0) / Math.max(1, slots.length));
+  const h = step - Math.min(10, step * 0.12);
+  const mid = h / 2;
 
   if (!slots.length) {
     boldText(ctx, 'NO SAVED CAREERS', VIEW_W / 2, 260, 26, 'rgba(150,170,200,0.7)', 'center');
   }
 
   slots.forEach((meta, i) => {
-    const y = y0 + i * (h + 10);
+    const y = y0 + i * step;
     const on = i === sv.index;
     const doomed = sv.confirmDelete === meta.slot;
 
@@ -4696,14 +4727,14 @@ function drawSavesScreen(ctx) {
     // The team colours, so a career is identifiable before you have read a word of it.
     meta.teams.forEach((t, k) => {
       ctx.fillStyle = TEAMS_ALL[t].color;
-      roundRect(ctx, x + 46, y + 10 + k * (meta.teams.length > 1 ? 22 : 0), 4, meta.teams.length > 1 ? 18 : 42, 2);
+      roundRect(ctx, x + 46, y + mid - 20 + k * (meta.teams.length > 1 ? 22 : 0), 4, meta.teams.length > 1 ? 18 : 40, 2);
       ctx.fill();
     });
 
     // The slot number, because two careers with the same franchises are otherwise told apart only
     // by the week they are on.
-    boldText(ctx, String(meta.slot), x + 30, y + 40, 26, on ? 'rgba(255,210,63,0.9)' : 'rgba(120,140,170,0.7)', 'center');
-    boldText(ctx, meta.names.join('  vs  '), x + 52, y + 26, 19, on ? '#fff' : '#dfe6f0');
+    boldText(ctx, String(meta.slot), x + 28, y + mid + 9, 26, on ? 'rgba(255,210,63,0.9)' : 'rgba(120,140,170,0.7)', 'center');
+    boldText(ctx, meta.names.join('  vs  '), x + 62, y + mid - 4, 19, on ? '#fff' : '#dfe6f0');
     ctx.font = '600 13px system-ui, sans-serif';
     ctx.fillStyle = 'rgba(175,193,218,0.8)';
     ctx.textAlign = 'left';
@@ -4713,25 +4744,45 @@ function drawSavesScreen(ctx) {
     const parts = [where];
     if (meta.teams.length === 1) parts.push(meta.record);
     if (meta.seasons) parts.push(`${meta.seasons} season${meta.seasons === 1 ? '' : 's'}`);
-    ctx.fillText(parts.join('   ·   '), x + 52, y + 47);
+    ctx.fillText(parts.join('   ·   '), x + 62, y + mid + 16);
 
-    boldText(ctx, season.MODE_LABEL[meta.careerMode] || 'SOLO', x + w - 20, y + 26, 13,
+    boldText(ctx, season.MODE_LABEL[meta.careerMode] || 'SOLO', x + w - 20, y + mid - 5, 13,
       meta.careerMode === 'rival' ? '#8fd6a0' : meta.careerMode === 'coop' ? '#7fb6ff' : 'rgba(160,180,205,0.7)', 'right');
     if (meta.titles) {
       boldText(ctx, `${'★'.repeat(Math.min(5, meta.titles))}${meta.titles > 5 ? ` ${meta.titles}` : ''}`,
-        x + w - 20, y + 48, 15, '#ffd23f', 'right');
+        x + w - 20, y + mid + 16, 15, '#ffd23f', 'right');
     }
     if (doomed) {
-      boldText(ctx, 'PRESS DELETE AGAIN TO ERASE', VIEW_W / 2, y + h + 2, 12, '#ff6b4a', 'center');
+      boldText(ctx, 'PRESS DELETE AGAIN TO ERASE', VIEW_W / 2, y + mid + 5, 15, '#ff6b4a', 'center');
     }
     zones.push({ id: `slot${i}`, x, y, w, h });
+  });
+
+  if (sv.noteT > 0) boldText(ctx, sv.note, VIEW_W / 2, VIEW_H - 116, 15, sv.noteGood ? '#8fd6a0' : '#ff8a6b', 'center');
+  const buttons = [
+    slots.length && { id: 'tofile', label: 'SAVE TO A FILE', key: 'E' },
+    { id: 'fromfile', label: 'LOAD FROM A FILE', key: 'L' },
+    slots.length && { id: 'del', label: sv.confirmDelete >= 0 ? 'ERASE? SURE?' : 'ERASE', key: 'X' },
+  ].filter(Boolean);
+  buttons.forEach((b, i) => {
+    const bw = 288;
+    const bx = VIEW_W / 2 + (i - buttons.length / 2) * (bw + 18) + 9;
+    const by = VIEW_H - 104;
+    ctx.fillStyle = 'rgba(12,17,26,0.92)';
+    roundRect(ctx, bx, by, bw, 40, 9);
+    ctx.fill();
+    ctx.strokeStyle = b.id === 'del' ? 'rgba(255,107,74,0.6)' : 'rgba(127,182,255,0.6)';
+    ctx.lineWidth = 2;
+    roundRect(ctx, bx, by, bw, 40, 9);
+    ctx.stroke();
+    boldText(ctx, `${b.label}  (${b.key})`, bx + bw / 2, by + 26, 16, '#dfe6f0', 'center');
+    zones.push({ id: b.id, x: bx, y: by, w: bw, h: 40 });
   });
 
   ctx.font = '600 14px system-ui, sans-serif';
   ctx.fillStyle = 'rgba(190,204,224,0.65)';
   ctx.textAlign = 'center';
   ctx.fillText(legend('UP / DOWN to choose   -   ENTER to play   -   DELETE or X to erase   -   BACKSPACE goes back'),
-    VIEW_W / 2, VIEW_H - 40);
-  zones.push({ id: 'back', x: VIEW_W / 2 - 100, y: VIEW_H - 62, w: 200, h: 28 });
+    VIEW_W / 2, VIEW_H - 32);
   registerTapZones(zones);
 }

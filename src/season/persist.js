@@ -1,7 +1,7 @@
 import { RATING_KEYS } from '../data/ratings.js';
 import { SEASON } from '../tuning.js';
 import { TEAMS } from '../data/teams.js';
-import { expand } from './league.js';
+import { expand, rebuildAll } from './league.js';
 
 /**
  * Saving careers to localStorage.
@@ -142,6 +142,70 @@ export function clearSave() {
   for (const { slot } of listSlots()) deleteSlot(slot);
   const s = storage();
   if (s) { try { s.removeItem(LEGACY_KEY); } catch { /* nothing to do */ } }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Files
+// ---------------------------------------------------------------------------------------------
+
+const FILE_KIND = 'gridiron-blitz-career';
+
+/** One career as the text of a file, and a name to call it. The slot's own text, untouched. */
+export function exportCareer(slot) {
+  const raw = rawSlot(slot);
+  const meta = listSlots().find((m) => m.slot === slot);
+  if (!raw || !meta) return null;
+  const who = meta.names.join(' and ').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const when = meta.phase === 'regular' ? `${meta.year}-week-${meta.week + 1}` : `${meta.year}-${meta.phase}`;
+  return { name: `gridiron-blitz-${who}-${when}.json`, text: `{"kind":"${FILE_KIND}","career":${raw}}` };
+}
+
+/**
+ * A career out of a file, into the first free slot. NEVER OVER ANOTHER ONE.
+ *
+ * The file can be anything at all, so it is opened, unpacked and rebuilt here, exactly as loading it
+ * would, before a byte is stored: a file that is not a career must not become a slot that will not
+ * load.
+ */
+export function importCareer(text) {
+  const no = (why) => ({ ok: false, why });
+  if (!storage()) return no('THIS BROWSER IS NOT KEEPING SAVES');
+  let league;
+  try {
+    const f = JSON.parse(text);
+    if (f?.kind !== FILE_KIND) return no('THAT IS NOT A GRIDIRON BLITZ CAREER');
+    if (f.career?.version !== SEASON.SAVE_VERSION) return no('THAT CAREER IS FROM A DIFFERENT VERSION');
+    // Rebuilding moves men about, so it is tried on one copy and the other is what gets kept.
+    const trial = unpack(f.career);
+    if (!sound(trial)) return no('THAT FILE IS DAMAGED');
+    rebuildAll(trial);
+    league = unpack(JSON.parse(text).career);
+  } catch {
+    return no('THAT FILE IS DAMAGED');
+  }
+  const slot = nextFreeSlot();
+  if (slot == null) return no('ALL EIGHT SLOTS ARE FULL. ERASE ONE FIRST');
+  const before = failed;
+  league.slot = slot;
+  if (!save(league)) {
+    // This career did not fit. The ones already here are fine, so do not say they are not saving.
+    failed = before;
+    deleteSlot(slot);
+    return no('NO ROOM LEFT FOR ANOTHER CAREER');
+  }
+  return { ok: true, slot };
+}
+
+/** Is this a league the game could actually play? */
+function sound(l) {
+  const team = (i) => Number.isInteger(i) && i >= 0 && i < TEAMS.length;
+  return l.rosters.length === TEAMS.length && l.records.length === TEAMS.length
+    && Array.isArray(l.schedule) && Array.isArray(l.freeAgents)
+    && Number.isInteger(l.year) && Number.isInteger(l.week) && l.week >= 0
+    && ['regular', 'playoffs', 'offseason'].includes(l.phase)
+    && team(l.userTeam) && (l.userTeams || [l.userTeam]).every(team)
+    && l.rosters.every((r, i) => r.teamIndex === i && r.players.length > 0
+      && r.players.every((p) => p.role && p.name && RATING_KEYS.every((k) => Number.isFinite(p.ratings[k]))));
 }
 
 // ---------------------------------------------------------------------------------------------

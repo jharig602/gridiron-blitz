@@ -10,7 +10,7 @@ import {
 } from './league.js';
 import { simResult } from './simgame.js';
 import {
-  save, load, listSlots, deleteSlot, nextFreeSlot, slotsFull, clearSave, rawSlot, rawMeta, pretendStorage, realStorage,
+  save, load, listSlots, deleteSlot, nextFreeSlot, slotsFull, clearSave, exportCareer, importCareer, rawSlot, rawMeta, pretendStorage, realStorage,
 } from './persist.js';
 import { createPlayoffs, roundGames, advanceRound, winnerOf } from './playoffs.js';
 import {
@@ -492,6 +492,27 @@ export function runSeasonTest() {
   ok('deleting removes its meta too', rawMeta(sA.slot) === null, '');
   ok('the freed slot is offered again', nextFreeSlot() === sA.slot, `${nextFreeSlot()}`);
 
+  // A career to a file and back, and files that are not one.
+  const f = exportCareer(sB.slot);
+  ok('a file is named after the career in it', /^gridiron-blitz-[a-z-]+-\d+-week-1\.json$/.test(f.name), f.name);
+  const was = rawSlot(sB.slot);
+  const came = importCareer(f.text);
+  ok('a career comes back out of its file', came.ok && came.slot !== sB.slot, JSON.stringify(came));
+  const twin = load(came.slot);
+  ok('the same league, in a slot of its own', twin.careerMode === 'rival' && twin.slot === came.slot
+    && JSON.stringify({ ...twin, slot: 0 }) === JSON.stringify({ ...load(sB.slot), slot: 0 }), '');
+  ok('and the one that was here is untouched', rawSlot(sB.slot) === was, '');
+  deleteSlot(came.slot);
+  const wreck = (change) => { const j = JSON.parse(f.text); change(j.career, j); return JSON.stringify(j); };
+  const junk = ['', 'hello', '{}', 'null', '[]', f.text.slice(0, 9000), wreck((c, j) => { j.kind = 'x'; }),
+    wreck((c) => { c.version = 99; }), wreck((c) => { c.rosters.length = 40; c.rosters[3].players = []; }),
+    wreck((c) => { c.userTeams = [77]; }), wreck((c) => { delete c.rosters; }), wreck((c) => { c.phase = '<b>'; }),
+    wreck((c) => { c.rosters[2].players[0].ratings = 'zz'; }), wreck((c) => { delete c.schedule; })];
+  const held = listSlots().length;
+  const got = junk.map((t) => importCareer(t));
+  ok('nothing that is not a career gets in, and it says why', got.every((r) => !r.ok && r.why) && listSlots().length === held,
+    got.map((r, i) => (r.ok ? i : '')).join(''));
+
   // Fill every slot, then check the cap holds.
   let fillGuard = 0;
   while (nextFreeSlot() !== null && fillGuard++ < 40) {
@@ -501,6 +522,7 @@ export function runSeasonTest() {
   }
   ok('the slot cap holds', listSlots().length === SEASON.SAVE_SLOTS, `${listSlots().length}`);
   ok('a full board reports itself full', slotsFull(), '');
+  ok('a file never lands on top of a career', !importCareer(f.text).ok && listSlots().length === SEASON.SAVE_SLOTS, '');
 
   clearSave();
   ok('clearing removes every save', listSlots().length === 0, `${listSlots().length}`);

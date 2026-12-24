@@ -90,6 +90,26 @@ export async function runAtmosphereTest() {
     ok('you can always see the play', clearest.rain > 0.5 && clearest.fog > 0.35 && clearest.snow > 0.5 && clearest.whiteout > 0.35, JSON.stringify(clearest));
     ok('fog belongs to the coast and the valleys', share(many('SF', 3), 'fog') > 0.1 && share(many('DEN', 3), 'fog') < 0.08);
 
+    // --- a browser whose voices are ready before the game is ---------------------------------------
+    // Settings load before a crew is seated. That threw once, and all anybody saw was a black screen.
+    // A second copy of the module, because the one in use was seated long ago.
+    const say = (name, lang, localService) => ({ name, lang, localService });
+    const real = Object.getOwnPropertyDescriptor(window, 'speechSynthesis');
+    Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: {
+      getVoices: () => [say('Microsoft David', 'en-US', true), say('Microsoft Andrew Online (Natural)', 'en-US', false)],
+      cancel() {}, speak() {}, addEventListener() {},
+    } });
+    let cold = 'started';
+    try {
+      const booth = await import('./announcer.js?cold');
+      booth.setNaturalVoices(false);
+      booth.setNaturalVoices(true);
+    } catch (e) { cold = e.message; } finally {
+      delete window.speechSynthesis;
+      if (real) Object.defineProperty(window, 'speechSynthesis', real);
+    }
+    ok('the game starts when the voices are ready first', cold === 'started' && !!window.speechSynthesis?.getVoices, cold);
+
     // --- the crowd -------------------------------------------------------------------------------
     const base = { phase: 'presnap', down: 1, possession: 1, live: false, gain: 0, lead: 0, late: 0, hype: 0.5, kick: null, fresh: false, roof: false };
     const loud = (o, morale = 0.15) => { const c = createCrowd(); c.wait = 99; for (let i = 0; i < 300; i++) { c.morale = morale; stepCrowd(c, { ...base, ...o }, 1 / 60); } return c.level; };
