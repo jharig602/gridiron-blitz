@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="theme-color" content="#05070c" />
+    <title>GRIDIRON BLITZ</title>
+    <style>
+      :root { color-scheme: dark; }
+      html, body {
+        margin: 0;
+        height: 100%;
+        background: #05070c;
+        overflow: hidden;
+        font-family: "Arial Black", Impact, system-ui, sans-serif;
+        /* Touch controls need the whole surface: no pull-to-refresh, no double-tap zoom,
+           no text selection when a thumb drags across the canvas. */
+        overscroll-behavior: none;
+        touch-action: none;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      #wrap {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+      }
+      canvas {
+        display: block;
+        /* The largest 16:9 box that fits, UP as well as down. A max-width alone only ever shrinks
+           it, and left the game a 1280-wide window in the middle of a television. */
+        width: min(100vw, 177.778vh);
+        height: auto;
+        aspect-ratio: 16 / 9;
+        background: #05070c;
+        box-shadow: 0 0 0 2px #000, 0 24px 70px rgba(0, 0, 0, 0.85);
+        touch-action: none;
+      }
+      /* Catches the first gesture; browsers wont start audio without one.
+
+         INVISIBLE by default, because the canvas draws its own title screen underneath and two
+         stacked "GRIDIRON BLITZ / press any key" cards is just a bug that looks like a design.
+         It becomes a real panel only when something has gone wrong and there is a message worth
+         covering the game with — see #gate.error below. */
+      #gate {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        background: transparent;
+        color: #f5c518;
+        letter-spacing: 0.06em;
+        text-align: center;
+        cursor: pointer;
+        z-index: 5;
+      }
+      #gate p { margin: 0.35em; font-size: clamp(14px, 2.4vw, 26px); }
+      #gate .sub { color: #b9c2d0; font-size: clamp(11px, 1.5vw, 16px); font-family: system-ui, sans-serif; }
+      /* The canvas title screen says all of this, better. Hidden unless the gate has news. */
+      #gate > div { visibility: hidden; }
+      #gate.error { background: rgba(5, 7, 12, 0.94); cursor: default; }
+      #gate.error > div { visibility: visible; }
+      #gate.hidden { display: none; }
+
+      /* Portrait phones get a rotate hint. It is an OVERLAY, never a replacement: hiding
+         #wrap collapses the canvas to zero size, and every touch coordinate then divides by
+         a zero-width rect and becomes NaN, so no control works at all. The game must always
+         stay laid out. */
+      #rotate { display: none; }
+      @media (orientation: portrait) and (max-width: 820px) {
+        #rotate {
+          position: fixed;
+          inset: 0;
+          display: grid;
+          place-items: center;
+          text-align: center;
+          color: #f5c518;
+          padding: 2em;
+          background: rgba(5, 7, 12, 0.9);
+          z-index: 10;
+          pointer-events: none;
+        }
+        #rotate .icon { font-size: 3em; display: block; margin-bottom: 0.3em; }
+        #rotate .sub { color: #b9c2d0; font-family: system-ui, sans-serif; font-size: 0.9em; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="rotate">
+      <div>
+        <span class="icon">&#8635;</span>
+        <p>ROTATE YOUR PHONE</p>
+        <p class="sub">GRIDIRON BLITZ plays in landscape</p>
+      </div>
+    </div>
+    <div id="wrap"><canvas id="game" width="1280" height="720"></canvas></div>
+    <div id="gate">
+      <div>
+        <p>GRIDIRON BLITZ</p>
+        <p class="sub" id="gate-msg">click or press any key to start</p>
+      </div>
+    </div>
+
+    <!--
+      Opening this file directly (file://) shows the title card but a dead game: ES modules are
+      blocked by CORS off http, so main.js never runs and nothing wires up. That silent failure
+      is confusing enough to be worth six lines of guard. Plain script, not a module, so it runs
+      even when modules can't.
+    -->
+    <script>
+      (function () {
+        var msg = document.getElementById('gate-msg');
+        if (location.protocol !== 'http:' && location.protocol !== 'https:') {
+          msg.innerHTML =
+            'THIS PAGE MUST BE SERVED OVER HTTP.<br><br>' +
+            'You opened it as <code>' + location.protocol + '</code>, which blocks ES modules, ' +
+            'so the game never starts.<br><br>' +
+            'Double-click <b>play.bat</b> in this folder instead — it starts the server and ' +
+            'opens the game for you.';
+          msg.style.color = '#ff8a6b';
+          msg.style.lineHeight = '1.6';
+          document.getElementById('gate').classList.add('error');
+          return;
+        }
+        // Served correctly but the module still failed — surface the real error instead of
+        // leaving a title card that does nothing.
+        window.addEventListener('error', function (e) {
+          if (e.target && e.target.tagName === 'SCRIPT') {
+            msg.textContent = 'FAILED TO LOAD ' + (e.target.src || 'script');
+            msg.style.color = '#ff8a6b';
+            document.getElementById('gate').classList.add('error');
+          }
+        }, true);
+      })();
+    </script>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,340 @@
+/**
+ * MORE OF THE SAME THING SAID DIFFERENTLY, and the lines that need a closer look at the play. Same
+ * shape, slots and rules as data/calls.js, which adds these to its own pools.
+ *
+ * The extra facts here are what make two eight-yard runs sound like two different plays:
+ *   {NTH} "fourth catch", "ninth carry"   {TOT} his yards today, this play included
+ *   {SIDE} "up the middle", "around the left end", "down the right sideline"
+ *   {AIR} how far it was thrown   {YAC} yards after the catch   {BT} tackles he broke on this play
+ *   {DP} plays on this drive   {DY} yards on this drive
+ * TAGS: longest (of the game) · again (the same tackler twice running) · broke · clean (untouched)
+ *   yac · bomb · marching (a long drive) · hotqb coldqb · busy (a lot of touches) · fresh (his first touch)
+ */
+export const MORE = {
+  kickoff: {
+    lines: [
+      ['Up in the lights, and {T} settle under it.', 'He gets a leg into it. {T} have to come and get it.', 'End over end, and it is a deep one.', 'Eleven men running full speed at eleven other men. Here is the kick.', 'Ball is on its way to {T}.', 'He puts a charge into that one.'],
+      { when: 'tied !early', say: ['Tied up, and here comes the kick.', 'Nothing between them. Kick it off.'] },
+      { when: 'ahead !early', say: ['{T} have the lead, and now they get the ball too.'] },
+      { when: 'behind !early', say: ['{T} need an answer. Here is the kick.', '{T}, looking to get some of that back.'] },
+    ],
+    salty: [['Kick the damn thing and let somebody get hit.', 'Here it comes. Everybody pick somebody to knock on his ass.', 'Up it goes. This is where the crazy bastards make a living.']],
+  },
+  fielded: {
+    lines: [['{P} settles under it, and off he goes.', '{P} gathers it in and picks a side.', '{P} has a wall in front of him.', '{P} with a head of steam.', 'It is {P} back there, and he is not waiting around.']],
+    salty: [['{P} has it, and eleven angry bastards are headed his way.', '{P} gets a running start. God help somebody.']],
+  },
+  returned: {
+    lines: [['{P} is wrapped up at {SPOT}.', 'That is as far as {P} goes. {SPOT}.', '{D} closes the door at {SPOT}.', '{P} gets what was there. {T} from {SPOT}.', 'So it will be {T} from {SPOT}.', '{P} fights his way out to {SPOT}.']],
+    salty: [['{D} rings his damn bell at {SPOT}.', '{P} runs out of real estate and into {D}. Ouch, damn.']],
+  },
+
+  touchdown: {
+    lines: [
+      { when: 'run clean', say: ['Nobody touched him! {P} walks into the end zone! TOUCHDOWN!', '{P}, {SIDE}, and nobody laid a hand on him! TOUCHDOWN!', 'You could have driven a truck through there! {P} scores!'] },
+      { when: 'broke', say: ['{P} broke {BT} tackles, and he is IN! TOUCHDOWN!', 'They hit him! They hit him again! {P} does not care! TOUCHDOWN!', '{BT} men had a shot at him! {P} scores anyway!'] },
+      { when: 'run', say: ['{P}, {SIDE}... he is IN! TOUCHDOWN, {T}!', '{P} finds the corner of the end zone! Six!', '{P} lowers his shoulder and he is over! TOUCHDOWN!', 'Give it to {P} and get out of the way! TOUCHDOWN!', '{P} is not going to be stopped from there! That is six!'] },
+      { when: 'pass bomb', say: ['{AIR} in the air! {P}! TOUCHDOWN!', '{QB} threw that from another area code! {P} has it! TOUCHDOWN!', 'A BOMB! {QB} to {P}! That is SIX!'] },
+      { when: 'pass yac', say: ['Short throw, long run! {P} takes it {YAC} after the catch! TOUCHDOWN!', '{P} caught it, turned around, and nobody was home! TOUCHDOWN!', '{QB} gets the assist, {P} did the work! TOUCHDOWN!'] },
+      { when: 'pass', say: ['{QB}, looking... {P}! TOUCHDOWN!', '{QB} threads it, and {P} is in! Six points!', '{P} was all by himself! TOUCHDOWN!', '{QB} throws, {P} scores, and {F} just stand there!', 'It is {QB} to {P}, and that is a TOUCHDOWN for {T}!'] },
+      { when: 'd3', say: ['On third down, they do not just get the first, they get it ALL! {P}! TOUCHDOWN!'] },
+      { when: 'd4', say: ['They went for it on FOURTH DOWN, and {P} is in the end zone! TOUCHDOWN!', 'Fourth down! TOUCHDOWN! How do you like THAT call?!'] },
+      { when: 'tied', say: ['{P} breaks the tie! TOUCHDOWN, {T}!'] },
+      { when: 'longest huge', say: ['The longest play of the game, and it ends in the end zone! {P}! TOUCHDOWN!'] },
+    ],
+    salty: [
+      { when: 'clean', say: ['Nobody even TOUCHED the son of a bitch! {P}! TOUCHDOWN!', 'I have seen better goddamn security at a lemonade stand! {P} scores!'] },
+      { when: 'broke', say: ['{BT} of those bastards bounced off him! {P} is IN! HOLY SHIT!', '{P} dragged half the fucking defense in there with him! TOUCHDOWN!'] },
+      { when: 'run', say: ['{P} ran right over his ass! TOUCHDOWN!', '{P} rammed it down their throats! TOUCHDOWN, damn it!', 'GET IN THERE, {P}, YOU MAGNIFICENT BASTARD! SIX!'] },
+      { when: 'pass bomb', say: ['{AIR} IN THE AIR! HOLY SHIT! {P}! TOUCHDOWN!', '{QB} threw that son of a bitch into orbit! {P} came down with it!'] },
+      { when: 'pass', say: ['{QB} carved their ass up! {P}! TOUCHDOWN!', '{P} got so goddamn open he had time to order a pizza! TOUCHDOWN!', 'WHERE THE FUCK WAS THE COVERAGE?! {P}! SIX!'] },
+      { when: 'd4', say: ['FOURTH FUCKING DOWN! {P}! TOUCHDOWN! THE BALLS ON THAT COACH!'] },
+    ],
+    answer: [
+      ['That is one for the refrigerator door.', 'You could see it on their faces before the snap.', 'They are going to need to have a meeting about that.', 'He made that look like recess.', 'I want that play tucked in and read a story.', 'My notes just say "wow," with three Ws. I got excited.', 'That is what I call a clear path to the buffet.', 'I would like to report a robbery.', 'Hang it in the lobby.', 'You run that in the backyard with your cousins, and it NEVER works.', 'That scoreboard fella had better stretch out.', 'The band is playing. I do not even like the band, and I like the band.'],
+      { when: 'clean', say: ['He is not even breathing hard. He could go again right now.', 'His uniform is still ironed.', 'I have had a harder time getting to the bathroom at halftime.', 'Nobody touched him! They sent him a nice card, though.'] },
+      { when: 'broke', say: ['They tackled him like he was hot out of the oven.', 'You hit him high, he keeps going. You hit him low, he keeps going. Try a net.', 'I counted {BT}. {BT} grown men.'] },
+      { when: 'bomb', say: ['That ball had snow on it when it came down.', 'I thought he was throwing it away. He was throwing it to {P}.', 'His arm is going to need its own hotel room.'] },
+      { when: 'yac', say: ['Catch it and GO. No dancing. I love it.', 'That is a five-yard throw in a very fancy hat.'] },
+      { when: 'd4', say: ['That coach is sleeping in the big bed tonight.', 'You go for it, you get it, you look like a genius. Funny how that works.'] },
+      { when: 'blowout behind', say: ['Too little, but I will still clap.', 'That will look nice in the paper, anyway.'] },
+      { when: 'blowout ahead', say: ['Somebody turn the oven off. They are done.', 'At some point you have to feel bad. I do not, but you have to.'] },
+      { when: 'close late', say: ['My heart is in my shoe, {MATE}.', 'And now we have got ourselves a FINISH.'] },
+    ],
+    saltyAnswer: [
+      ['I would like to buy that man a drink and that defense a goddamn map.', 'Woo! Hot damn! I spilled everything!', 'I have seen drunks get bounced out of a bar with more resistance than that.', 'They got caught with their pants around their ankles.', 'That safety is going to get his ass chewed until spring.', 'Somebody just lost his job, and he damn well knows it.', 'That defensive huddle has got to be a quiet son of a bitch right now.', 'Hell, I almost ran down there and hugged him.', 'If that was a bar fight, the cops would have stopped it.', 'That is what we call a kick in the nuts.'],
+      { when: 'broke', say: ['They bounced off him like drunks off a goddamn revolving door.', 'WRAP UP! Holy shit! It is the first thing they teach you!'] },
+      { when: 'clean', say: ['Not a finger on him! What the hell were they doing, waiting for an invitation?'] },
+      { when: 'bomb', say: ['That ball was up there so long I finished my damn beer.'] },
+    ],
+  },
+
+  tackle: {
+    lines: [
+      { when: 'run mid', say: ['{P}, {SIDE}, for {GN}.', '{P} takes it {SIDE} and gets {GN}.', 'Good push up front, and {P} follows it for {GN}.', '{P} hits it hard. {G}.', '{P} slips one and falls forward for {GN}.'] },
+      { when: 'run short', say: ['{P} tries it {SIDE}. Just {GN}.', '{P} squeezes out {GN}, {SIDE}.', 'Not a lot there. {GN}, and {D} is on top of it.', '{D} closes fast. {GN} for {P}.', 'Tough sledding. {P} gets {GN}.'] },
+      { when: 'run long', say: ['{P} bounces it, and he is off! {G}, {SIDE}!', '{SIDE}, and {P} has {G}!', '{P} finds the seam and rips off {G}!'] },
+      { when: 'run huge', say: ['{P}, {SIDE}, and nobody could catch him for {G}!', 'He broke through, and {P} is not down until {SPOT}! {G}!'] },
+      { when: 'pass yac mid', say: ['{P} catches it short and makes something out of it. {G}.', '{P} gets {YAC} after the catch.'] },
+      { when: 'pass yac long', say: ['A little throw and a big run! {G} for {P}, {YAC} after the catch!', '{P} did most of that himself. {G}!'] },
+      { when: 'pass bomb', say: ['{QB} throws it {AIR}, and {P} brings it down! They are at {SPOT}!', 'What an arm! {AIR} through the air, and {P} is finally down at {SPOT}!'] },
+      { when: 'pass none', say: ['Caught, and dropped on the spot by {D}. No gain.', '{D} had that one sniffed out. {P} goes nowhere.'] },
+      { when: 'broke', say: ['{P} shed {BT} tackles on the way to {GN}!', '{BT} broken tackles on that one, and it still took {D} to finish it. {G}.', 'He would not go down! {G} for {P}, the hard way!'] },
+      { when: 'longest', say: ['{G}! That is the longest play of the game!', '{P} with the biggest play we have seen so far, {G}!'] },
+      { when: 'again', say: ['{D} again. He has been on every one of these.', 'Stop me if you have heard this. Tackle by {D}.', 'And there is {D}, AGAIN. {G}.', '{D} makes it two in a row.'] },
+      { when: 'busy !stop', say: ['{P} again. That is his {NTH}, good for {GN}.', 'His {NTH}, and that is {TOT} for {P}.', '{P} keeps getting the call. {G} there, {TOT} so far.'] },
+      { when: 'fresh !none !huge', say: ['First touch for {P}, and he gets {GN}.', 'Say hello to {P}. {G} on his {NTH}.', '{P} gets involved. {G}.'] },
+      { when: 'd3 first', say: ['Third down? No problem. {P} gets {GN}.', '{P} had to have {TOGO}, and he got {GN}. Move the sticks.', 'They convert. {P}, out to {SPOT}.'] },
+      { when: 'd3 stop', say: ['{P} needed {TOGO} and got {GN}. {D} said that is far enough.', 'Not enough. {D} brings {P} down shy of the marker.', 'They will be a little short. {D} with a big stop.'] },
+      { when: 'd2 mid', say: ['{G}, and that makes third down manageable.', '{P} gets a chunk of it back. {G}.'] },
+      { when: 'd1 mid', say: ['{P} for {GN} on first down. They are ahead of schedule.', 'A good start to this set of downs. {G}.'] },
+      { when: 'd1 none', say: ['Nothing on first down. {D} was waiting on it.', 'First down, and they are right back where they started.'] },
+      { when: 'late close', say: ['{P} is down at {SPOT}, and the clock is moving!', '{G} for {P}! Hurry up! Hurry up!'] },
+      { when: 'blowout', say: ['{P} gets {GN}. {D} on the stop. Clock runs.', '{G} there. Everybody is just checking boxes now.'] },
+      { when: 'redzone short', say: ['{P} is swallowed up at {SPOT}. It is a crowd down there.', 'Bodies everywhere. {P} gets {GN}, down to {SPOT}.'] },
+      { when: 'backed', say: ['{P} gets them a little breathing room. Out to {SPOT}.'] },
+    ],
+    salty: [
+      { when: 'run mid', say: ['{P}, {SIDE}, and he ran over somebody\'s ass to get {GN}.', '{P} for {GN}. He is running like he stole the damn thing.'] },
+      { when: 'run short', say: ['{P} goes {SIDE} and gets his bell rung. {GN}. Hell of a stick by {D}.', '{GN}. That is a shit sandwich, and {P} had to eat it.'] },
+      { when: 'broke', say: ['{BT} of those dumbasses missed him! {G}!', 'Nobody can get {P} on the goddamn ground! {G}!'] },
+      { when: 'longest', say: ['{G}! Longest play of the whole damn game!'] },
+      { when: 'again', say: ['{D} AGAIN! That son of a bitch is everywhere!', 'It is {D} again. Somebody block his ass.'] },
+      { when: 'busy !stop', say: ['{P} again. His {NTH}. They cannot stop the bastard.', '{TOT} for {P} now. He is kicking their ass.'] },
+      { when: 'pass bomb', say: ['{QB} threw the hell out of that! {AIR}! {P} is down at {SPOT}!'] },
+      { when: 'd3 stop', say: ['Short! {D} said get that shit out of here!'] },
+      { when: 'blowout', say: ['{P} for {GN}. Can we go home? Hell.'] },
+    ],
+    answer: [
+      { when: 'run mid', say: ['He kept his feet moving. That is all blocking and want-to.', 'Watch the guard. Nobody ever watches the guard.', 'You run it like that, the clock is your friend.', 'He had two choices, and he picked the angry one.', 'I like a back who does not dance. He did not dance.'] },
+      { when: 'run short', say: ['There was a hole. Then there was not a hole.', 'He got every inch of what they blocked, and they blocked about a foot.', 'That pile smelled like a wet dog, I promise you.', 'You take your two, you get up, you do not complain.'] },
+      { when: 'run none', say: ['That is a wall. That is a wall with facial hair.', 'I would not try that side again. Or the other side.'] },
+      { when: 'pass mid', say: ['He sat down right in the soft spot. That is a veteran move.', 'Pitch and catch. They make it look like the driveway.', 'The corner was giving him that all day long.'] },
+      { when: 'yac', say: ['He caught it standing still and still beat everybody.', 'That is what I want. Get it and get upfield.', 'First guy missed. First guy always misses.'] },
+      { when: 'bomb', say: ['He has a cannon. A big, dumb, beautiful cannon.', 'You throw one of those, and the whole defense takes two steps back.'] },
+      { when: 'broke', say: ['They are trying to tackle him with their fingertips.', 'I would send him a bill for the damages.', 'He runs like there is something good on the other side of you.'] },
+      { when: 'longest', say: ['That is the one they will put in the brochure.', 'Best play of the day. So far. I am an optimist.'] },
+      { when: 'again', say: ['{D} is having himself a game. I want his autograph.', 'Somebody find out what {D} had for lunch.', 'That is {D} living rent free in that backfield.'] },
+      { when: 'busy', say: ['They are riding him like a rental horse.', 'Feed him. Do not get cute. Just feed him.', 'Everybody knows who is getting it, and it does not matter.'] },
+      { when: 'fresh', say: ['Where have they been hiding him?', 'Well, hello there, {P}.', 'Get him another one. See what happens.'] },
+      { when: 'd3 first', say: ['Those are the ones that break your heart on defense.', 'You had them! You HAD them!'] },
+      { when: 'd3 stop', say: ['Get off the field, get a drink of water, feel good about yourself.', 'That is a tone setter, right there.'] },
+      { when: 'blowout', say: ['I respect him for still trying.', 'I am watching the snack cart, {MATE}. I will be honest with you.'] },
+    ],
+    saltyAnswer: [
+      { when: 'run mid', say: ['He ran through that like shit through a goose.', 'That linebacker got run over and backed over. Damn!'] },
+      { when: 'broke', say: ['Tackle him! Jesus! Do they need a goddamn diagram?', 'They are slapping at him like he is on fire. Grab his ass!'] },
+      { when: 'busy', say: ['Give him the damn ball. Then give him the damn ball again.'] },
+      { when: 'again', say: ['{D} is out for blood today. I am fucking here for it.', 'Would somebody please put a hat on {D}? Any damn body?'] },
+      { when: 'run short', say: ['That is a lot of pain for a little bit of shit.'] },
+      { when: 'yac', say: ['That corner just grabbed a big handful of jack shit.'] },
+      { when: 'none', say: ['He hit that line like a bug on a goddamn windshield.'] },
+    ],
+  },
+  sideline: {
+    lines: [['{P} tiptoes out at {SPOT}.', 'Forced out by the pursuit at {SPOT}. {G}.', '{P} gets what he can and gets out. {G}.', 'Down the sideline and out. {SPOT}.']],
+    salty: [['{P} steps out like his damn shoes are new. {G}.']],
+    answer: ['That sideline is the best defender on the field. Never misses.', 'He saw who was coming and thought about his family.'],
+  },
+  stuffed: {
+    lines: [['{D} meets him in the backfield. That is a loss of {GN}.', 'No, no, no. {D} blows right through the line.', '{P} had nowhere to go but backwards.', '{P} tries it {SIDE}, and {D} is already there.', 'They lose {GN}. {D} got there with the handoff.', 'That one was dead when it left the huddle.']],
+    salty: [['{D} got there so fast he could have taken the damn handoff.', '{P} got hit before he said hello. Loss of {GN}. Damn.', '{D} rag-dolled his ass. Loss of {GN}!']],
+    answer: ['Somebody forgot to introduce himself to {D}.', '{D} shot that gap like it owed him money.', 'You cannot block him with good intentions.', 'He got the ball and {D} at the same time.', 'I would like to see the drawing of that play. I bet it looked nice.'],
+    saltyAnswer: ['That blocking was dog shit. Actual dog shit.', 'The left side of that line just said "go on in, make yourself at home, asshole."'],
+  },
+  sack: {
+    lines: [['{P} comes off the edge, and {QB} never saw it!', 'They bring the heat, and {P} finishes it! Down goes {QB}!', '{QB} looked left, looked right, and got {P}! Sacked!', '{QB} is swallowed up at {SPOT}! {P} gets the credit!', 'He tried to spin out of there! {P} was not having it! Sack!', '{P} just walked him down! {QB} loses {GN}!'],
+      { when: 'deep', say: ['And now it gets really long. {P} with the sack.'] }],
+    salty: [['{P} came through there like a goddamn truck with no brakes! {QB} is DOWN!', '{QB} got snapped like a fucking wishbone! {P}!', '{P} sat on his ass! Just sat right on him! SACK!', '{QB}, meet {P}! {P}, that is {QB} under your ass!']],
+    answer: ['He should have had a smoke detector back there.', 'That is a nice way to say hello.', '{QB} is counting his ribs. Go ahead, count them.', 'Nobody told the right side of the line that the game started.', 'You hold it that long, you may as well unpack.', 'The best play there was a prayer.', 'There goes the dry cleaning.', 'I saw the tackle look back like he dropped his wallet.'],
+    saltyAnswer: ['He got folded up like a goddamn beach chair.', 'If I was {QB} I would be having words with my line. Dirty words.', 'That is an ass-whipping with interest.', 'Send the line flowers. No, screw that. Send {QB} flowers.'],
+  },
+  incomplete: {
+    lines: [['{QB} fires, and there is nobody there.', 'Out of reach. {ND} coming up.', 'That one gets away from {QB}.', '{QB} and his man were not on the same page.', 'Skips it in there. No good.', 'High, wide, and incomplete.', 'He threw it to a spot, and nobody was at the spot.', 'Into the ground. {QB} shakes his head.'],
+      { when: 'coldqb', say: ['Another miss for {QB}. He cannot find the range.', 'Incomplete again. {QB} is fighting it.'] },
+      { when: 'hotqb', say: ['He finally misses one. It had to happen.', 'Incomplete. That breaks a nice little streak for {QB}.'] }],
+    salty: [['That ball was thrown like a goddamn shot put.', '{QB} overthrew him by a zip code. Hell.', 'Nobody there! Who the hell was that for?', 'He airmailed the son of a bitch.'],
+      { when: 'coldqb', say: ['{QB} is colder than a witch\'s tit. Incomplete.', 'Another shit throw. {QB} is lost out there.'] }],
+    answer: ['That was a letter with no stamp on it.', 'I think a cheerleader caught that.', 'Somebody zigged. Somebody else also zigged. They needed a zag.', 'He was open for an hour before that.', 'Step INTO it, son.', 'That ball is still looking for a friend.',
+      { when: 'coldqb', say: ['Give him something easy. Throw it to the big fella standing right there.', 'He is thinking. You never want to see a quarterback thinking.'] }],
+    saltyAnswer: ['I have thrown up straighter than that.', 'That was so far off they heard it from the goddamn interstate.', { when: 'coldqb', say: ['Somebody check if his arm is on backwards, for God\'s sake.'] }],
+  },
+  brokenUp: {
+    lines: [['{P} was all over that one.', '{P} closes at the last second and swats it away!', 'No sir! {P} gets there in time!', 'Tipped by {P}! Incomplete!', '{QB} thought he had him. {P} thought otherwise.', '{P} played that perfectly.']],
+    salty: [['{P} slapped the hell out of that ball!', '{P} is all up in his business! Denied, damn it!']],
+    answer: ['He was so close he could have read the label on his shirt.', 'I would stop throwing over there.', 'That is a man who did his homework.', 'Half a step. That is the whole job, half a step.'],
+  },
+  drop: {
+    lines: [['It was right there for {P}! Dropped!', '{P} took his eyes off it! Incomplete!', 'Off the hands of {P}! That should have been a catch!', '{QB} did everything right. {P} dropped it.', 'In and out of the hands of {P}!']],
+    salty: [['{P} had the son of a bitch, and he DROPPED it!', 'Right in the breadbasket, and {P} shit the bed!']],
+    answer: ['He heard footsteps. There were no footsteps.', 'That ball was gift-wrapped. He returned the gift.', 'Those gloves are supposed to be sticky.', 'You could catch that. I could catch that. That is what is so sad.', 'He is looking at his hands like they are somebody else\'s.'],
+    saltyAnswer: ['He could drop a goddamn anvil if it was glued to him.', 'Put him on the bench and put the bench on the damn bus.', 'I have seen a one-armed juggler do better, and he was drunk.'],
+  },
+  caught: {
+    lines: [['It is {P}!', 'Right in stride to {P}!', '{P} goes up and gets it!', '{P} is open, and he has it!', 'Right on the money! {P}!', '{P} reels it in!', '{QB} finds {P}!', 'Beautiful throw to {P}!', 'On the numbers! {P}!'],
+      { when: 'bomb', say: ['{P} HAS IT! What a bomb!', '{AIR} downfield, and {P} HAS it!', 'He threw it a mile! {P} is under it! CAUGHT!'] },
+      { when: 'busy', say: ['{P} again!', 'Who else? {P}!'] }],
+    salty: [['{P} got it! Run, damn it, run!', '{P} plucks that bastard right out of the air!'], { when: 'bomb', say: ['{P} HAS THE SON OF A BITCH!', 'HOLY SHIT, WHAT A THROW! {P}!'] }],
+  },
+  contested: {
+    lines: [['{P} over the top of {D}! What a grab!', 'They both had it! {P} came down with it!', '{D} had him covered! It did not matter! {P}!', '{P} snatches it away from {D}!']],
+    salty: [['{P} took {D}\'s damn lunch money!', '{D} was draped on him like a cheap goddamn curtain, and {P} caught it anyway!']],
+    answer: ['That is not in the playbook. That is in the bloodline.', '{D} is asking the official what more he can do. Nothing. Go home.', 'He caught that with his fingernails.', 'I am standing up. You cannot see me, but I am standing up.'],
+    saltyAnswer: ['Holy hell! Somebody frame that!', 'I would like to see you do that. I would like to see ANY son of a bitch do that.'],
+  },
+  bigHit: {
+    lines: [['{P} just introduced himself to {D}!', '{D} runs into {P}, and {P} wins!', '{P} drops {D} like a sack of potatoes!', 'WHOA! {P} with a thunderclap on {D}!', '{D} went one way and his breath went the other!', '{P} just rearranged {D}\'s afternoon!', 'What a collision! {P} gets the better of {D}!']],
+    salty: [['{P} knocked the taste out of {D}\'s goddamn mouth!', '{P} turned {D} into a fucking accordion!', '{P} hit that poor bastard like a bus!', '{D} just found out, and holy shit, did he find out!', '{P} rocked his shit! {D} is DOWN!']],
+    answer: ['Somebody get the number of that truck.', 'I heard that. My ears heard it, and my knees remembered it.', 'His chiropractor just bought a boat.', 'That is what the pads are for, and the pads were not enough.', 'You feel that in your fillings.', 'He is going to be tasting pennies for a while.', 'I bet his whole life flashed by, and it was mostly {P}.', 'He will be telling his grandkids about {P}. If he can remember him.', 'That is a hug with bad intentions.', 'Legal, folks. All legal. Look it up. Actually, do not.', 'He got hit so hard his cleats got homesick.'],
+    saltyAnswer: ['That man just shit out a mouthguard.', 'Hit him like he was late on the goddamn rent.', 'That is a full-grown ass-kicking in one play.', 'He is going to need a priest and a damn ice pack.', 'I have divorced people more gently than that.', 'Knocked the dog shit out of him. Clean, too.', 'Somebody tell his mother to stop watching. Holy hell.'],
+  },
+  monsterHit: {
+    lines: [['{P} CAUGHT {D} FLUSH! OH, MY!', 'STOP THE FIGHT! {P} just flattened {D}!', '{P} TOOK {D} OFF HIS FEET AND INTO NEXT SEASON!', 'You could hear that in the next COUNTY! {P} on {D}!', 'DID YOU SEE THAT?! {P} just turned out the lights on {D}!']],
+    salty: [['{P} BLEW HIM THE FUCK UP! {D} IS NOT OKAY!', 'WHAT IN THE HOLY HELL WAS THAT?! {P} JUST ENDED {D}!', '{P} HIT {D} SO HARD HIS ANCESTORS SAID "OH, SHIT!"', '{D} JUST GOT EVICTED FROM HIS OWN ASS! {P}!']],
+    answer: ['Roll it again. No, slower. No, slower than that.', 'I would like to call MY mother.', 'They are going to need a dustpan.', 'That hit has a birthday now. We will celebrate it every year.', 'I stood up, I sat down, I stood up again. I do not know what to do with my hands.', 'If {D} gets up from that, give him the key to the city.', 'I knew a guy who got hit like that. He sells boats now. Does not own a boat.'],
+    saltyAnswer: ['I just spit coffee on forty thousand dollars of equipment. Worth every goddamn cent.', 'That is the most violent thing I have seen since my brother\'s wedding. Holy shit.', 'I need a cigarette, a shower, and a replay. Fuck me.', '{D} is going to wake up speaking goddamn Portuguese.'],
+  },
+  lateHit: {
+    lines: [['{P} gets one in after the play! That is personal!', 'That was two seconds late, and {P} knows it!', '{P} just had to have one more!', 'Extracurriculars! {P} drops {D} after the whistle!']],
+    salty: [['{P} took a cheap shot, and he is GRINNING about it! What a bastard!', '{P} said screw the whistle!', 'Late as hell! {P} buried him anyway!']],
+    answer: ['He was in the neighborhood.', 'That is not a penalty, that is a personality.', 'You can hear the bench. Oh, they are chirping now.', 'He owed him that from the second series.', 'I am not saying it is right. I am saying I am smiling.', 'He was just helping him down.'],
+    saltyAnswer: ['Dirty as hell. I want to adopt him.', 'That is a cheap shot, and I would like another one, please, you beautiful bastard.', 'Somebody is getting his ass kicked in the parking lot tonight.'],
+  },
+  spinoff: {
+    lines: [['{P} slips the tackle!', '{P} stays on his feet!', '{D} had him and lost him!', 'Right through his arms! {P} keeps going!', '{P} is still alive!', 'How is {P} still up?!', '{P} bounces off {D}!', 'Not yet! {P} is still going!']],
+    salty: [['{D} got a big armful of nothing! {P} is still up!', '{P} is a slick son of a bitch!', '{P} trucked right through {D}, damn!']],
+    answer: ['He is like a fish in a bathtub.', 'You have to bring your lunch AND your arms.', 'I have seen people try harder to catch a bus.'],
+    saltyAnswer: ['He tackled like he was scared of catching something. Shit!'],
+  },
+  fumble: {
+    lines: [['{D} punches it out! It is on the turf!', '{P} lost the handle!', 'It popped right out! {P} is looking for it!', 'Ball on the ground! {P} had it and now he does not!']],
+    salty: [['{P} put the goddamn ball on the ground!', 'He COUGHED it up! Somebody get on the son of a bitch!']],
+    answer: ['You can lose your helmet. You can lose your shoe. You cannot lose THAT.', 'His mother is covering her eyes right now.', 'He had it in his hand like a sandwich.', 'That ball has a mind of its own. It hates him.'],
+    saltyAnswer: ['Five points of pressure! He had, what, ONE? God damn it!', 'He will be carrying that ball around the building all goddamn week.'],
+  },
+  recover: {
+    lines: [['There is a pile of bodies, and {P} is under all of it with the ball!', '{P} wanted it more! {T} have it!', '{P} got there first!', 'It bounces around, and {P} smothers it!']],
+    salty: [['{P} crawled through a pile of assholes and elbows to get it!', '{P} has it! Do not ask what he had to do down there, damn.']],
+  },
+  intercept: {
+    lines: [['{P} steps in front of it! INTERCEPTED!', 'Oh, no! {QB} never saw {P}! It is picked!', '{P} goes up and TAKES it! {T} ball!', 'Tipped, bobbled, and {P} has it! INTERCEPTION!', '{QB} wants it back, and he cannot have it! {P} with the pick!'],
+      { when: 'redzone', say: ['PICKED OFF near the goal line! {P} takes points right off the board!'] },
+      { when: 'late close', say: ['INTERCEPTED! {P}! And that might be the BALL GAME!'] }],
+    salty: [['{P} JUST STOLE HIS GODDAMN WALLET! INTERCEPTED!', '{QB} threw that to the wrong son of a bitch! {P} has it!', 'PICKED! {QB} is about to break something! Holy shit!']],
+    answer: ['There were three white hats over there and one of his. He threw it to the hats.', 'You can hear a quarterback\'s heart break from up here. It sounds like that.', 'He will be hearing about that one from his barber.', 'That was a bad idea when he had it, and it got worse in the air.', '{P} ran the route better than the receiver did.', 'I yelled "no." Did you hear me yell "no"?', 'He threw that late, and he threw it soft, and he threw it to {P}. That is three things.'],
+    saltyAnswer: ['That throw was dumber than a bag of hammers.', 'He could have thrown it in the river and been better off. Jesus.', 'Oh, he is going to get his ass ripped for that one.', 'Whose side is that son of a bitch on?'],
+  },
+  onFire: {
+    lines: [['{P} has gone SUPERNOVA! He is ON FIRE!', 'He cannot miss! {P} is ON FIRE!', '{P} is smoking! Literally! He is ON FIRE!']],
+    salty: [['{P} is hotter than hell! He is ON FIRE!', 'Holy shit, {P} is lit! Hide the furniture!']],
+    answer: ['He is glowing. Is that legal? He is GLOWING.', 'You put {P} in a parade right now and he would burn down the float.', 'I would give him the ball, the keys, and my house.', 'Somebody get marshmallows.'],
+    saltyAnswer: ['Do not touch him! You will lose a goddamn hand!'],
+  },
+  punt: {
+    lines: [['Off the foot, and {T} will let the defense handle it.', 'That drive runs out of gas. {T} kick it away.', '{T} live to fight another series.', 'It is a boomer. {F} will go get it.']],
+    salty: [['Kick it, hide behind it, tell your mother you tried. Hell.', '{T} punt it. What a bunch of chickenshits.']],
+    answer: ['I use punts to check my phone.', 'I would rather they fumbled it. At least that is interesting.', 'Somebody wake me when they give it back.'],
+    saltyAnswer: ['Go for it, you cowards! It is a GAME!', 'I would sooner eat my own damn hat than punt from there.'],
+  },
+  fgGood: {
+    lines: [['Snap, hold, kick... it is through! {SC}!', 'From {KD}, no doubt about it!', '{T} cash it in for three. {SC}.', 'He could have made that from the parking lot. {SC}.']],
+    answer: ['Clean as a plate at my house.', 'I will take three. Three is better than a sad walk.', 'He never even looked up. He KNEW.'],
+  },
+  fgMiss: {
+    lines: [['It drifts... and it drifts... no good!', 'He yanked it! From {KD}, no good!', 'It had the distance. It did not have the direction.']],
+    answer: ['That ball had a better offer somewhere else.', 'Everybody is patting him on the helmet. That is the worst part.'],
+    saltyAnswer: ['One job. ONE goddamn job. He stands around for two hours and he has ONE job.'],
+  },
+  patGood: {
+    lines: [['And the kick splits them. {SC}.', 'Tacks it on. {SC}.', 'That one is true. {SC}.', 'Straight and simple. {SC}.', 'The extra point is up, and it is good.', 'No trouble with the kick. {SC}.', 'Seven it is. {SC}.']],
+  },
+  patMiss: {
+    lines: [['Oh, he MISSED the extra point! {SC}.', 'The easy one gets away! It stays {SC}.', 'No good on the extra point! How about that!', 'He hooked it! That one point may matter before we are done.']],
+    salty: [['He missed the damn extra point!', 'Are you shitting me? He missed the EXTRA POINT!']],
+    answer: ['You go all the way down the field and forget to pay the tip.', 'That is a chip shot. He forgot the dip.', 'Somebody is going to remember that one in about an hour.'],
+  },
+  turnoverOnDowns: {
+    lines: [['They roll the dice, and they lose. {F} have it at {SPOT}.', 'No good on fourth down. {F} will take it from {SPOT}.']],
+    answer: ['The math said go. The math does not have to block anybody.', 'That defense is hugging. I love it when they hug.'],
+    saltyAnswer: ['Fortune favors the bold. And sometimes it kicks the bold right in the ass.'],
+  },
+  setup: {
+    lines: [
+      { when: 'd3', say: ['{QB} walks up. It is {DD}.', 'Money down. {DD}.', 'They have to get {TOGO} here, or somebody is punting.', 'Everybody is standing. {DD}.', 'Third down. The crowd knows it, too.'] },
+      { when: 'd2 !deep', say: ['{DD}, {T}.', 'They come to the line. {DD}.', '{DD}, ball at {SPOT}.', 'It will be {DD}.'] },
+      { when: 'd1 !newdrive', say: ['{T} keep it rolling at {SPOT}.', 'Fresh set of downs, from {SPOT}.', '{QB} has them moving. They are at {SPOT}.'] },
+      { when: 'newdrive', say: ['{QB} trots out. {T} at {SPOT}.', '{T} have it at {SPOT}. Let us see what they have got.', '{QB} and company, starting at {SPOT}.', '{SC}, and it is {T} ball at {SPOT}.', 'New drive, new ideas, maybe. {T} at {SPOT}.'] },
+      { when: 'newdrive behind', say: ['{T} trail, {SC}, and they get it at {SPOT}.', '{T} could use some points here. They start at {SPOT}.'] },
+      { when: 'newdrive ahead', say: ['{T} with a chance to stretch it. Ball at {SPOT}.'] },
+      { when: 'newdrive redzone', say: ['What a place to start! {T} at {SPOT}!'] },
+      { when: 'marching', say: ['{DP} into this drive, {DY}. {DD}.', '{T} have run {DP} on this drive, and here is another. {DD}.', 'They have gone {DY} already. {DD}, at {SPOT}.'] },
+      { when: 'redzone', say: ['{QB} can smell it from here. {DD} at {SPOT}.', '{T} on the doorstep. {DD}.', 'Short field, big bodies. {DD} at {SPOT}.'] },
+      { when: 'd4', say: ['{QB} is staying on the field! {DD}!', 'They are not kicking it! They are NOT kicking it! {DD}!'] },
+      { when: 'late behind', say: ['{T} are running out of clock. {DD}.', '{QB} is waving everybody up. {DD}. Hurry!'] },
+    ],
+    salty: [
+      { when: 'd3', say: ['Third down. Somebody is about to be a hero or a jackass.', '{DD}. My ass is clenched, {MATE}.'] },
+      { when: 'd2', say: ['{DD}. Do something, damn it.'] },
+      { when: 'newdrive behind', say: ['{T} again, down on the scoreboard. Get your shit together, {T}.'] },
+      { when: 'late behind', say: ['{DD}, and the goddamn clock is running! Move it!'] },
+    ],
+    answer: [
+      { when: 'd3', say: ['I am calling for the draw. Nobody ever sees the draw.', 'Get the ball to somebody who scares people.', 'Whoever has the tight end had better know he has the tight end.', 'I want to see the backside linebacker. He has been cheating all day.'] },
+      { when: 'd4', say: ['My mother is watching this through her fingers.', 'No guts, no parade.'] },
+      { when: 'redzone', say: ['Everybody bunches up. It is like an elevator with helmets.', 'Fade to the corner. Or anything else. I am flexible.'] },
+      { when: 'newdrive behind', say: ['You do not get it all back in one play. They are going to try, though.'] },
+      { when: 'late behind', say: ['Sidelines! Use the sidelines! They are free!'] },
+    ],
+  },
+  pitch: {
+    lines: [['Over to the trailing man!', '{P} gets it out just in time!', '{P} flips it to a friend!', 'There goes the pitch!', '{P} keeps it alive with the pitch!', 'Backyard football! {P} tosses it!', 'He got rid of it before they got him!', 'The ball is out to the side! Legal, folks!']],
+    salty: [['{P} says, "You take the damn thing!"', 'What a crazy son of a bitch! He pitched it!']],
+  },
+  fireOut: {
+    lines: [['{P} is just a man again.', 'Somebody brought a bucket. {P} is out.', 'The flame goes out on {P}.', 'All right, {P} can be touched again.']],
+  },
+  trash: {
+    lines: [['The {T} are standing around like they are waiting on a table.', 'If the {T} defense was a fence, I would have no cows left.', 'Somebody should check whether the {T} know there is a game today.', 'The {T} are one bad drive from selling the equipment.', 'I keep waiting for the {T} to hit somebody. I have a long drive home, {MATE}.', 'The {T} are covering receivers like they have a rash.', 'I would not trust the {T} to guard a plate of cookies.', 'The {T} have more holes than my golf game.', 'You could run a wedding procession through that {T} defense.', 'The {T} are playing prevent defense. They are preventing themselves.']],
+    salty: [['The {T} could not stop a nosebleed with a goddamn cork.', 'The {T} are softer than baby shit.', 'If the {T} had a dog, it would leave. God damn.', 'The {T} have their heads so far up their asses they can see tomorrow.', 'You could put eleven bar stools out there and get more stops than the {T}. Hell, I would sit on one.', 'I would call the {T} a dumpster fire, but somebody shows up for a goddamn dumpster fire.']],
+  },
+  praise: {
+    lines: [['Somebody check the {T} for batteries.', 'The {T} are playing downhill, with the wind, on a bicycle.', 'I would hate to be the next team on the {T} schedule.', 'The {T} have the good dice today.', 'You cannot draw it up better than what the {T} are doing.', 'That {T} sideline looks like a birthday party.', 'The {T} smell blood. And nachos. But mostly blood.']],
+    salty: [['The {T} are beating them like they stole something. Hot damn.', 'The {T} are playing out of their goddamn minds.', 'The {T} came to kick ass, and there is a lot of ass out there.', 'If the {T} play like this in January, look the hell out.']],
+  },
+  oddity: {
+    lines: [[
+      'The ball is brown, {MATE}. People forget that.', 'That is a play you either run or you do not run, and they ran it.', 'I always say, the team with the ball has the ball.', 'You throw it far enough, somebody has to go get it.', 'I would not say he is slow. I would say he is thorough.',
+      'He is a football player. He plays football. I do not know how else to put it.', 'They have to score more than they have scored, and stop doing the other thing.', 'That is a big moment, and it was over quickly, like most moments.', 'He has got the heart of a lion and the feet of a different lion.', 'If it was easy, it would be shorter.',
+      'There are two sides to every ball. Four, if you count the ends.', 'I have never seen a helmet that color on purpose.', 'That was a game of inches, and he missed by several yards.', 'You learn more from losing. I learned an awful lot.', 'He runs with his legs, which is where I would run from.',
+      'They say defense wins championships. Offense says that is not very nice.', 'He is a specimen, {MATE}. Of what, I could not tell you.', 'You have to respect the clock. The clock does not respect you.', 'I would call that a teaching moment, if anybody was learning.', 'They are in a hurry, but they are taking their time about it.',
+    ]],
+    salty: [[
+      'I said "good luck" to that kicker before the game, and he said "for what?" Cocky little bastard.', 'I am not drunk. I am broadcasting. There is a damn difference, {MATE}.', 'Everybody has a plan until a big ugly bastard sits on them.', 'If I had a nickel for every time I said "shit" up here, I would own the goddamn team.',
+      'I have a tattoo of this stadium. It is on my ass. It is not to scale.', 'You ever just look at a man and think, "He has definitely been bitten by something"? Damn right you have.', 'My ex-wife hits harder than that, and she only has the one goddamn frying pan.', 'Somebody just handed me a note. It says, "Stop swearing." Well, shit.',
+    ]],
+  },
+  closeGame: {
+    lines: [['{SC}, and I would not leave my seat if I were you.', 'Every yard is worth double now. {SC}.', 'We are headed for a finish. {SC}.', 'Neither side can shake the other. {SC}.']],
+    answer: ['I have not sat all the way down since the third quarter.', 'My palms are sweating. My palms! I am holding a hot dog!', 'Get your grandmother up. She is going to want to see this.', 'I love it. I hate it. I love it.'],
+    saltyAnswer: ['If this gets any tighter I am going to need new goddamn shorts.', 'This is better than sex, {MATE}. It is longer, too. Damn.'],
+  },
+  clockLow: {
+    lines: [['It is {SC}, and the clock is not anybody\'s friend.', 'Not a lot of sand left in the hourglass. {SC}.', 'Every second counts. {SC}.']],
+    answer: ['Do NOT get tackled in the middle of the field!', 'You practice this all summer, and then your hands go numb.', 'I would be yelling. I AM yelling.'],
+  },
+};
+export const MORE_FLOW = {
+  snapRun: { lines: [['{QB} turns and hands.', 'Straight ahead.', 'Tucked away, and coming.', 'They hand it off again.', '{QB} sticks it in there.', 'The line fires out.', 'On the ground this time.', 'Quick handoff.', '{QB} reads it and gives.', 'Big boys up front, go to work.', 'They pound it.', '{QB} gives.', 'Ground game.', 'Ball is down, and here they go.', '{QB} puts it in somebody\'s belly.']] },
+  snapPass: { lines: [['{QB} with the ball.', '{QB} sets up.', '{QB} surveys it.', '{QB} back in the pocket.', 'Fake to the back, {QB} keeps it.', '{QB} takes a deep drop.', '{QB} has a look left.', 'Everybody is out on a route.', '{QB} on his back foot.', '{QB} wants to throw.', 'Clean snap. {QB} is looking.', '{QB}, five steps back.', '{QB} has the ball, and he is looking.', '{QB} goes through his reads.', '{QB} looks right.', '{QB} looks deep.', '{QB} pats the ball.']] },
+  handoff: { lines: [['{P} hits it up in there.', '{P} waits for his blocks.', '{P} with the football.', '{P} dips inside.', '{P} bounces outside.', '{P} to the hole.', 'Here comes {P}.', '{P}, full speed.', '{P} puts his foot in the ground.', '{P} follows the big fella.', 'It is {P} on the carry.', '{P}, picking his way.', '{P}, off tackle.', '{P} takes the handoff.', '{P} tries the edge.', '{P} lowers his pads.', '{P}, looking for daylight.', '{P} presses the line.', 'In the hands of {P}.', '{P}, one cut and go.', 'They feed {P}.']] },
+  pocket: { lines: [['Good protection...', 'He is patient...', '{QB} steps up...', '{QB} points somebody downfield...', 'Still looking...', 'Somebody get open...', '{QB} resets his feet...', 'He has time for a sandwich...', 'He could write a letter back there.', '{QB} pumps once...', 'Going through his reads...', '{QB} slides left...', 'He is still upright...']] },
+  pressure: { lines: [['Here they come!', 'Get RID of it!', 'They are in on him!', 'Trouble!', '{D} is coming!', '{QB} has company!', 'No time! No time!', '{D} beat his man!', 'The pocket is collapsing!', '{QB} feels it!', '{D} is loose!', 'They are bringing everybody!', 'Look out, {QB}!']], salty: [['{QB} is about to get his ass killed!', 'Run, you poor bastard!']] },
+  scramble: { lines: [['{QB} is on the move!', '{QB} pulls it down!', '{QB} takes off!', 'Forget the pass! {QB} is going!', 'Look at {QB} run!', '{QB} finds a crease!', 'Here goes {QB}!', '{QB} sees grass!', '{QB} says forget it, and he is running!', 'Nobody has {QB}!']] },
+  throwShort: { lines: [['{QB} delivers...', 'Fires it in there...', 'To {P}...', '{P} on the slant...', '{P} coming across...', '{QB} sees {P}...', 'Lets it go...', '{P} is waiting on it...', 'Little one to {P}...', 'He throws for {P}...', 'Quick release...', 'Pass is out...', 'Going to {P}...', 'Into traffic...', 'Dumps it to {P}...', '{QB} to {P}...', 'Slings it...', 'He wants {P}...', 'In the flat...', 'On a rope to {P}...', 'Zips it...']] },
+  throwDeep: { lines: [['He is taking a shot!', '{QB} cuts it loose!', 'DEEP down the field!', 'He wants it ALL!', '{P} is running under it!', 'Way downfield for {P}!', 'It is a long one!', 'Everybody look up!', 'He put some air under that!', '{QB} goes over the top!', 'Oh, he is going for it ALL!', 'Look at this one!', 'He heaves it!', 'That ball is UP there!', '{P} has a step!', 'Launches it!']] },
+  progress: { lines: [['Past the {YD}!', '{P} hits the {YD}!', 'Out to the {YD}!', '{YD} yard line!', 'Over the {YD}!', 'He has the {YD}!', '{P} to the {YD}!', 'He blows by the {YD}!', 'There goes the {YD}!', '{P} is across the {YD}!', 'Up to the {YD}!', 'He is past the {YD}!', '{P}, at the {YD}!', 'Crossing the {YD}!', 'The {YD}, and he has blockers!']] },
+  midfield: { lines: [['Across midfield!', '{P} is over midfield!', 'Into the other half!', 'Past the fifty!', 'Now he is in {F} country!', '{P} crosses the fifty!', 'Over the fifty!', 'He is across the logo!', '{P} crosses into {F} territory!']] },
+  redZone: { lines: [['They are in the red zone!', 'He is getting close!', '{P} can see the paint!', 'Fifteen to go!', 'He smells it!', 'Getting deep now!', '{P} is inside the twenty!', 'He sees the pylon!', 'They have to catch him now!']] },
+  daylight: { lines: [['{P} has a lane!', 'Wide open field!', 'He has a step on everybody!', '{P} is gone, if he can keep his feet!', 'It opened up!', 'Good night, {P} is rolling!', 'Somebody had better catch him!', 'He turned on the jets!', 'There is a hole you could park in!', 'He sees nothing but grass!', 'There is nobody back there!', 'He turned the corner!', 'It is a foot race!', 'They are not going to catch {P}!', 'He is off!', 'Green grass!']] },
+  juke: { lines: [['Oh, that is nasty!', '{P} puts a move on him!', 'He froze him!', '{P} left him standing there!', 'Hello, goodbye!', '{P} cuts on a dime!', 'A little shake by {P}!', '{P} breaks one down!', 'He had him, and then he did not!', 'He faked him into the parking lot!', '{P} sidesteps it!', 'That man is still looking for him!', 'Whoa, {P}!', '{P} gives him the hip!', 'Left, right, gone!', 'Slick move by {P}!', '{P} hits the brakes and goes!', 'Oh, he sat him down!', '{P} dances out of there!', 'Stop, start, gone!', '{P} jukes him right out of the picture!', 'Not today! {P} is by him!', 'Pump and go by {P}!', 'He went that way! No, that way!']] },
+};
