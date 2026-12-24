@@ -134,6 +134,18 @@
         // leaving a title card that does nothing.
         window.addEventListener('error', function (e) {
           if (e.target && e.target.tagName === 'SCRIPT') {
+            // Over a hundred files, and a busy host can drop one. Ask again, three times at most.
+            var tries = 9;
+            try {
+              tries = Number(sessionStorage.getItem('gridiron.tries') || 0) + 1;
+              sessionStorage.setItem('gridiron.tries', tries);
+            } catch (err) { /* no storage, no counting, so no retrying */ }
+            if (tries <= 3) {
+              msg.textContent = 'STILL LOADING...';
+              setTimeout(function () { location.reload(); }, 800 * tries);
+              return;
+            }
+            try { sessionStorage.removeItem('gridiron.tries'); } catch (err) { /* as above */ }
             msg.textContent = 'FAILED TO LOAD ' + (e.target.src || 'script');
             msg.style.color = '#ff8a6b';
             document.getElementById('gate').classList.add('error');
@@ -142,5 +154,6 @@
       })();
     </script>
     <script type="module" src="./src/main.js"></script>
+    <script type="module">if (window.GAME) try { sessionStorage.removeItem('gridiron.tries'); } catch (err) { /* nothing to forget */ }</script>
   </body>
 </html>
