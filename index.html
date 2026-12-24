@@ -130,30 +130,63 @@
           document.getElementById('gate').classList.add('error');
           return;
         }
-        // Served correctly but the module still failed — surface the real error instead of
-        // leaving a title card that does nothing.
-        window.addEventListener('error', function (e) {
-          if (e.target && e.target.tagName === 'SCRIPT') {
-            // Over a hundred files, and a busy host can drop one. Ask again, three times at most.
-            var tries = 9;
-            try {
-              tries = Number(sessionStorage.getItem('gridiron.tries') || 0) + 1;
-              sessionStorage.setItem('gridiron.tries', tries);
-            } catch (err) { /* no storage, no counting, so no retrying */ }
-            if (tries <= 3) {
-              msg.textContent = 'STILL LOADING...';
-              setTimeout(function () { location.reload(); }, 800 * tries);
-              return;
-            }
-            try { sessionStorage.removeItem('gridiron.tries'); } catch (err) { /* as above */ }
-            msg.textContent = 'FAILED TO LOAD ' + (e.target.src || 'script');
-            msg.style.color = '#ff8a6b';
-            document.getElementById('gate').classList.add('error');
+        // NEVER A SILENT BLACK SCREEN. Over a hundred files have to arrive before anything is drawn, so
+        // say it is loading, and if it cannot start, say that and why.
+        var gate = document.getElementById('gate');
+        var began = Date.now();
+        function tell(text, bad) {
+          msg.textContent = text;
+          msg.style.color = bad ? '#ff8a6b' : '';
+          gate.classList.add('error');
+        }
+        function forget() {
+          try { sessionStorage.removeItem('gridiron.tries'); } catch (err) { /* no storage */ }
+        }
+        // A busy host can drop a file, and one missing file stops everything. Ask again, three times.
+        function again(why) {
+          var tries = 9;
+          try {
+            tries = Number(sessionStorage.getItem('gridiron.tries') || 0) + 1;
+            sessionStorage.setItem('gridiron.tries', tries);
+          } catch (err) { /* no storage, no counting, so no retrying */ }
+          clearInterval(watch);
+          if (tries <= 3) {
+            tell('STILL LOADING...');
+            // Just after an update the browser can hold a mixture of old files and new ones, and a plain
+            // reload would hand back the same mixture. Fetch them all fresh first.
+            var seen = performance.getEntriesByType('resource').map(function (r) { return r.name; })
+              .filter(function (u) { return u.indexOf(location.origin) === 0 && /\.js$/.test(u); });
+            var fresh = Promise.all(seen.map(function (u) {
+              return fetch(u, { cache: 'reload' }).catch(function () { /* the reload will ask again */ });
+            }));
+            var enough = new Promise(function (done) { setTimeout(done, 15000); });
+            setTimeout(function () {
+              Promise.race([fresh, enough]).then(function () { location.reload(); });
+            }, 800 * tries);
+          } else {
+            forget();
+            tell(why + '  Press F5 to try again.', true);
           }
+        }
+        var watch = setInterval(function () {
+          if (window.GAME) {
+            clearInterval(watch);
+            forget();
+            gate.classList.remove('error');
+            return;
+          }
+          var waited = Date.now() - began;
+          if (waited > 45000) again('THE GAME DID NOT FINISH LOADING.');
+          else if (waited > 400) tell(waited > 12000 ? 'STILL LOADING...  (slow connection)' : 'LOADING...');
+        }, 100);
+        window.addEventListener('error', function (e) {
+          if (window.GAME) return;
+          if (e.target && e.target.tagName === 'SCRIPT') again('PART OF THE GAME DID NOT ARRIVE.');
+          else if (/does not provide an export/.test(e.message)) again('THE GAME IS HALF UPDATED.');
+          else if (e.message) { clearInterval(watch); tell('THE GAME COULD NOT START: ' + e.message, true); }
         }, true);
       })();
     </script>
     <script type="module" src="./src/main.js"></script>
-    <script type="module">if (window.GAME) try { sessionStorage.removeItem('gridiron.tries'); } catch (err) { /* nothing to forget */ }</script>
   </body>
 </html>
