@@ -94,6 +94,35 @@ export const WEATHER_TALK = {
     ['p: That wind is going to matter on any kick today.', 'c: Aim at the parking lot and pray.'],
     ['p: You can see the ball moving around up there.', 'c: So keep it down here where it belongs. In somebody\'s arms.'],
   ],
+  glass: [
+    ['c: I like this place. You get all of the outdoors and none of it touches you.', 'p: That is the idea of a window, yes.'],
+    ['p: That is a lot of glass at the far end.', 'c: Who washes it?', 'p: Somebody with a very long ladder.', 'c: Give that man a raise and a rope.'],
+    ['c: Has a kicker ever put one through that glass?', 'p: Not yet.', 'c: I have twenty dollars for the first one.'],
+    ['p: You can see the whole city from up here.', 'c: The city can see us, too. Wave.'],
+    ['p: Dry field, no wind, and a view.', 'c: This is how rich people watch football.'],
+  ],
+  glassRain: [
+    ['p: You can hear the rain on that glass roof.', 'c: That is the best sound there is, when it is not landing on you.'],
+    ['p: It is pouring out there, and not a drop on the field.', 'c: My car windows are down. I just thought of that.'],
+    ['c: Look at it running down that glass. I feel dry just watching it.', 'p: You are dry.', 'c: And I FEEL it.'],
+    ['p: Nobody is in any hurry to get back to the parking lot.', 'c: I am staying. I live here now.'],
+  ],
+  glassSnow: [
+    ['p: It is {W} degrees out there and snowing, and they are in short sleeves in here.', 'c: It is like watching a snow globe from the wrong side.'],
+    ['c: I want to go out in it.', 'p: You have a job.', 'c: I could call it from out there. I would knock on the glass.'],
+    ['p: The snow is starting to sit on the roof.', 'c: That is holding, right? Somebody did the math on that?'],
+    ['c: All that lovely snow, and they are playing on a carpet. It is a <damn >crime.'],
+  ],
+  glassFog: [
+    ['p: You cannot see the skyline any more. It is all fog past that glass.', 'c: We could be anywhere. We could be at sea.'],
+    ['c: Did somebody move the city?', 'p: It is behind the fog.', 'c: That is what they WANT you to think.'],
+    ['p: Fog right up against the glass out there.', 'c: If a face comes out of that, I am going home.'],
+  ],
+  glassFair: [
+    ['p: A fine one out there, {W} degrees.', 'c: And we are inside. Who is in charge of this?'],
+    ['c: It is a nice day out. I can see it. I can see it RIGHT THERE.', 'p: You hate the outdoors.', 'c: I hate being told I cannot have it.'],
+    ['p: Plenty of light coming in through that glass.', 'c: It is good for the plants. I do not see any plants.'],
+  ],
   dome: [
     ['p: No weather to worry about in here.', 'c: Seventy degrees and no wind. It is like playing football in a mall.'],
     ['c: You know the trouble with a roof? The noise has nowhere to go.', 'p: It is loud.', 'c: It is in my <damn >fillings.'],
@@ -202,3 +231,23 @@ export const SKY_CALLS = {
   ]], answer: ['Now THAT is a football field.', 'Somebody is going to lose a shoe. Somebody is going to lose a leg.', 'You could plant corn in it.', 'The laundry crew just quit.', 'I would like to be buried in that. Not soon.', 'There are pigs that would turn that down.'],
   saltyAnswer: ['Look at that slop! God damn, that is beautiful!', 'That is not a field. That is shit soup.'] },
 };
+
+/** And when it turns on the far side of the glass, in a stadium with a window. */
+Object.assign(SKY_CALLS, {
+  glassRain: { odds: 0.8, lines: [[
+    'Listen to the rain on that roof! It is (hammering|bucketing) down out there.', 'It has opened up outside. Look at it (running|streaming) down the glass.', 'That is a downpour out there, and it is bone dry in here.', 'You can hardly see the city for the rain on that glass.', 'The heavens have opened outside. In here, nobody is even damp.',
+  ]], answer: ['Best seat in the house: inside it.', 'Somebody out there is very sad about his hot dog.', 'I take back everything I said about roofs.', 'I hope that glass is thick.', 'Do not open a window.'],
+  saltyAnswer: ['Ha! Look at those poor bastards in the parking lot!', 'It is pissing down out there and I am in my socks.'] },
+  glassSnow: { odds: 0.8, lines: [[
+    'Look out of that end! The snow is (really coming down|blowing sideways) out there.', 'You can barely see the skyline. That is a proper snowstorm outside.', 'It is a blizzard on that side of the glass and seventy degrees on this one.', 'More snow outside, and it is starting to (pile up|gather) on the roof.', 'What a picture that is, through the glass. Snow (everywhere|as far as you can see).',
+  ]], answer: ['I should have worn boots for the walk out.', 'Somebody is going to have to dig out my car.', 'It is so pretty. Keep it out there.', 'I am pressing my nose on the glass at halftime.', 'Imagine being good at football and ALSO warm.'],
+  saltyAnswer: ['Hell of a night to be on this side of it.', 'We are never getting home. Damn. Order more wings.'] },
+  glassFog: { odds: 0.8, lines: [[
+    'The skyline has (gone|disappeared). That is fog, right up against the glass.', 'Fog coming in outside. The city is just about gone.', 'You had a nice view out of that end. You do not now. That is fog.', 'It is getting (thick|gray) out there past the glass.',
+  ]], answer: ['It cannot get in. Right? It cannot get in?', 'Somebody turn the city back on.', 'It is like being inside a ping pong ball.', 'I never trusted that skyline.'],
+  saltyAnswer: ['Where the hell did the city go?', 'Creepy as hell, and I love it.'] },
+  glassSunset: { odds: 0.95, lines: [[
+    'Take a look out of that end. The sun is going down behind the (city|skyline).', 'What a sunset that is, through all of that glass.', 'The whole building has gone (orange|gold). Look at that sky.', 'There goes the sun, and every bit of it is coming in through that wall.',
+  ]], answer: ['Whoever thought of that window, I would like to buy you a beer.', 'It is like church, with tackling.', 'I am not crying. It is the glare.', 'Somebody drop back and look at it. Not you, quarterback.'],
+  saltyAnswer: ['God damn, that is pretty. All right, hit somebody.', 'Well, shit. That is better than the game.'] },
+});

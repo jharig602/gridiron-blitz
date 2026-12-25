@@ -358,7 +358,7 @@ void main() { vPos = aPos; gl_Position = uVP * vec4(aPos, 1.0); }`;
 
 export const FIELD_FS = `${HEAD}${LIGHT}
 in vec3 vPos; out vec4 o;
-uniform sampler2D uPaint; uniform float uTime; uniform vec4 uLines; uniform vec3 uSurround; uniform float uIce; uniform float uWet; uniform float uSnow; uniform float uShade; uniform float uRain; uniform sampler2D uTrack; uniform vec4 uTrackAt; uniform float uMud; uniform float uWhite; uniform float uDrift;
+uniform sampler2D uPaint; uniform float uTime; uniform vec4 uLines; uniform vec3 uSurround; uniform float uIce; uniform float uWet; uniform float uSnow; uniform float uShade; uniform float uRain; uniform sampler2D uTrack; uniform vec4 uTrackAt; uniform float uMud; uniform float uWhite; uniform float uDrift; uniform vec4 uOutAir; uniform vec4 uOutSnow;
 float trod(vec2 p) { float y = uTrackAt.w < 0.0 ? 100.0 - p.y : p.y; return texture(uTrack, vec2((p.x - uTrackAt.x) / uTrackAt.z, (y - uTrackAt.y) / abs(uTrackAt.w))).r; }
 float hash(vec2 p) { p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -497,7 +497,10 @@ void main() {
     if (uLines.y > -50.0) { float l = lineAt(p.y - uLines.y, 0.17, fw.y); float gl = exp(-abs(p.y - uLines.y) * 2.4) * 0.12;
       c = mix(c, vec3(1.0, 0.68, 0.02) * (0.88 + 0.12 * sin(uTime * 4.0)), clamp(l * 0.92 + gl, 0.0, 1.0) * uLines.w); }
   }
-  o = vec4(tone(fogged(c, vPos)), 1.0);
+  c = fogged(c, vPos);
+  // Past the glass wall it is outdoors, whatever it is like in here.
+  if (uOutAir.a > 0.0 && p.y > uOutSnow.w) c = mix(mix(c * 0.6, uOutSnow.rgb, uOutSnow.r > 0.0 ? 0.85 : 0.0), uOutAir.rgb, 1.0 - exp(-length(vPos - uEye) * uOutAir.a));
+  o = vec4(tone(c), 1.0);
 }`;
 
 // =================================================================================================
@@ -820,9 +823,55 @@ void main() {
 }`;
 
 /** Rain and snow. No buffers: every drop works out where it is from its own number and the clock. */
+/**
+ * A glass wall and a glass roof, seen from inside: the panes, what they reflect, and whatever has landed on
+ * them. aCol is (across, up, is it the roof) in yards. uOn is rain on the glass, snow lying on it, the night,
+ * and how bright it is out there.
+ */
+export const GLASS_FS = `${HEAD}${LIGHT}
+in vec3 vPos; in vec3 vNrm; in vec3 vCol; out vec4 o; uniform vec4 uOn; uniform float uTime;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+void main() {
+  bool top = vCol.z > 0.5;
+  vec2 q = vCol.xy, w = fwidth(q) + 1e-4, pane = top ? vec2(5.0, 6.5) : vec2(6.2, 5.2);
+  vec3 V = normalize(uEye - vPos), N = normalize(vNrm);
+  float fr = pow(1.0 - abs(dot(N, V)), 3.0);
+  vec2 cell = q / pane, id = floor(cell), at = abs(fract(cell) - 0.5) * pane;
+  vec2 bar = clamp((at - pane * 0.5 + 0.075) / w + 0.5, 0.0, 1.0) * min(vec2(1.0), 0.3 / w);
+  float mull = max(bar.x, bar.y);
+  // A pane is never quite flat to the next one, so each has its own bit of shine.
+  float own = hash(id);
+  vec3 c = uSky * (0.018 + 0.05 * own * own + 0.34 * fr);
+  float a = 0.05 + 0.02 * own + 0.35 * fr;
+  // At night it is half a mirror: the lamps, in a soft row.
+  if (!top) { float row = exp(-pow(abs(q.y - 25.0) / 0.8, 2.0)); c += uSunCol * 0.2 * uOn.z * row * pow(0.5 + 0.5 * sin(q.x * 0.48), 24.0) * (0.6 + 0.8 * own); }
+  vec3 lit = vec3(0.78, 0.86, 1.0) * uOn.w;
+  if (uOn.x > 0.0) {
+    // Rain running down it, each stream in its own time.
+    float near = clamp(0.5 / max(w.x, w.y), 0.0, 1.0);
+    vec2 r = top ? q * vec2(0.9, 0.5) : vec2(q.x * 2.3, q.y * 0.32 + uTime * (0.5 + 1.1 * hash(vec2(floor(q.x * 2.3), 3.0))));
+    float run = smoothstep(0.62, 0.92, noise(r) * 0.7 + noise(r * vec2(2.1, 1.7) + 7.0) * 0.4);
+    float beat = top ? noise(q * 1.7 + uTime * 5.0) * 0.35 : 0.0;
+    float k = uOn.x * near * (run * 0.3 + beat * 0.35);
+    c += lit * k * 0.55; a += k * 0.8;
+  }
+  if (uOn.y > 0.0) {
+    // Snow on every ledge, drifted along the bottom, and in sheets on the roof.
+    float ledge = (fract(cell.y) * pane.y - 0.05) / (0.08 + 0.42 * uOn.y * noise(vec2(q.x * 0.9, id.y * 7.0)));
+    float s = top ? smoothstep(1.12 - uOn.y * 0.95, 1.3 - uOn.y * 0.95, noise(q * 0.11) * 0.6 + noise(q * 0.4) * 0.4 + 0.25 * (1.0 - min(at.x, at.y) / 2.5) ) * 0.9
+      : max(smoothstep(1.05, 0.85, ledge) * 0.92, 0.16 * uOn.y * smoothstep(0.74, 0.9, noise(q * 2.2)));
+    c = mix(c, lit * (top ? 0.6 : 0.85), s); a = mix(a, 1.0, s);
+  }
+  c = mix(c, (uSky * 0.55 + uSunCol * 0.03) * 0.42, mull); a = mix(a, 1.0, mull);
+  a = clamp(a, 0.0, 1.0);
+  o = vec4(tone(c / max(a, 0.02)) * a, a);
+}`;
+
 export const FALL_VS = `${HEAD}
 in vec2 aPos; uniform mat4 uVP; uniform vec3 uEye; uniform vec3 uRight; uniform vec3 uUp; uniform vec3 uAt; uniform vec3 uBox;
-uniform float uTime; uniform float uSnowy; uniform float uBlow; uniform float uDrift; uniform float uFell; uniform float uFlake; uniform float uWhite;
+uniform float uTime; uniform float uSnowy; uniform float uBlow; uniform float uDrift; uniform float uFell; uniform float uFlake; uniform float uWhite; uniform float uBig;
 out vec2 vUv; out float vA;
 float h1(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
 void main() {
@@ -836,6 +885,8 @@ void main() {
   P = lo + mod(P - lo, uBox);
   float d = distance(P, uEye);
   vA = smoothstep(1.5, 4.0, d) * smoothstep(40.0, 24.0, d) * (uSnowy > 0.5 ? 0.85 : 0.5);
+  // Seen through a wall of glass a hundred yards off, it has to be drawn large to be seen at all.
+  if (uBig > 1.0) vA = uSnowy > 0.5 ? 0.75 : 0.3;
   vUv = aPos;
   if (uSnowy > 0.5) {
     // Powder or feathers, and a few in any fall are twice the size of the rest.
@@ -844,9 +895,9 @@ void main() {
     float t = uTime * (1.0 + 2.0 * r.x) + i, sq_ = 1.0 - 0.45 * uFlake * abs(sin(t));
     vec3 side = uRight * cos(t * 0.6) + uUp * sin(t * 0.6), tall = uUp * cos(t * 0.6) - uRight * sin(t * 0.6);
     vec3 go = normalize(vec3(-uBlow * 1.8, 0.0, -sp));
-    P += mix(side * aPos.x * sq_ + tall * aPos.y, uUp * aPos.x * 0.6 + go * aPos.y * 6.0, smoothstep(0.1, 0.8, uWhite)) * s;
+    P += mix(side * aPos.x * sq_ + tall * aPos.y, uUp * aPos.x * 0.6 + go * aPos.y * 6.0, smoothstep(0.1, 0.8, uWhite)) * s * max(1.0, uBig);
   } else {
-    P += uRight * aPos.x * 0.013 * (1.0 + d * 0.04) + normalize(v) * aPos.y * 0.36;
+    P += uRight * aPos.x * 0.013 * (uBig > 1.0 ? uBig : 1.0 + d * 0.04) + normalize(v) * aPos.y * 0.36 * (uBig > 1.0 ? 3.0 : 1.0);
   }
   gl_Position = uVP * vec4(P, 1.0);
 }`;

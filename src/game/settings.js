@@ -76,7 +76,7 @@ export const CROWD_LEVELS = [
 
 /** What it is like out there. Anything but REAL is the same everywhere, roof or no roof. */
 export const SKIES = [
-  { id: 'auto', name: 'REAL', blurb: 'By city and time of year. A stadium with a roof has none' },
+  { id: 'auto', name: 'REAL', blurb: 'By city and time of year. A stadium with a roof keeps it outside' },
   { id: 'clear', name: 'ALWAYS FAIR', blurb: 'Dry, bright and mild, every game' },
   { id: 'clouds', name: 'ALWAYS CLOUDY', blurb: 'Gray and moody. It plays the same as fair' },
   { id: 'fog', name: 'ALWAYS FOG', blurb: 'You can see the play. Not much else' },

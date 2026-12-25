@@ -333,12 +333,23 @@ let hush = 1;                // snow on the ground, and on ten thousand hats, sw
  * Rain, or wind over the rim of the bowl. Three layers that `weatherNow` keeps moving: the hiss of the
  * drops, the drumming of a downpour on ten thousand seats, and the wind.
  */
-export function setWeather(kind, amount = 0, wind = 1) {
-  hush = kind === 'snow' ? 0.7 : 1;
+export function setWeather(kind, amount = 0, wind = 1, glass = false) {
+  hush = kind === 'snow' && !glass ? 0.7 : 1;
   if (skyBed) { for (const n of skyBed.nodes) { try { n.stop(); } catch { /* it had already ended */ } } skyBed = null; }
-  if (!ready) { pendingSky = [kind, amount, wind]; return; }
+  if (!ready) { pendingSky = [kind, amount, wind, glass]; return; }
   pendingSky = null;
   if (kind === 'dome' || (kind !== 'rain' && kind !== 'snow' && wind < 1.2)) return;
+  // Heard from under a glass roof it is all drumming and no hiss, and a good way off.
+  let bus = master;
+  if (glass) {
+    const dull = ctx.createBiquadFilter();
+    dull.type = 'lowpass';
+    dull.frequency.value = 520;
+    const less = ctx.createGain();
+    less.gain.value = 0.5;
+    dull.connect(less).connect(master);
+    bus = dull;
+  }
   const layer = (type, freq, q) => {
     const src = ctx.createBufferSource();
     src.buffer = noiseBuf;
@@ -349,7 +360,7 @@ export function setWeather(kind, amount = 0, wind = 1) {
     f.Q.value = q;
     const g = ctx.createGain();
     g.gain.value = 0.0001;
-    src.connect(f).connect(g).connect(master);
+    src.connect(f).connect(g).connect(bus);
     src.start(0, Math.random());
     return { src, f, g };
   };

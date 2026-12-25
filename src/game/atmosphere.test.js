@@ -114,6 +114,16 @@ export async function runAtmosphereTest() {
     const kinds = many('SF', 8, 800);
     ok('some fog lifts, some rolls in, and asking for fog keeps it', kinds.some((x) => x.turns === 'out') && kinds.some((x) => x.turns === 'in') && many('SF', 8, 50).every(() => !forecast('SF', 8, Math.random, 'fog').turns));
     ok('the booth has something to say about each turn', [...pour.news, ...deep.news, ...bank.news, ...lifts.news, ...rolls.news].every((n) => SKY_CALLS[n]));
+    // --- a window on it ------------------------------------------------------------------------------
+    const glazed = TEAMS.filter((t) => CLIMATE[t.abbr].roof === 'glass');
+    ok('some roofs are glass and some are not', glazed.length >= 4 && glazed.length < roofs.length, glazed.map((t) => t.abbr).join(' '));
+    ok('only through glass is there anything to see', roofs.every((t) => many(t.abbr, 12, 30).every((x) => !!x.out === (CLIMATE[t.abbr].roof === 'glass'))));
+    ok('it snows outside in Minnesota in January, and never on the field', many('MIN', LAST_WEEK, 300).some((x) => x.out.kind === 'snow') && many('MIN', LAST_WEEK, 300).every((x) => x.kind === 'dome'));
+    const pane = play({ kind: 'dome', amount: 0, temp: 70, wind: 0, out: { kind: 'snow', amount: 1, temp: 20, wind: 1.3 } });
+    ok('the storm goes on out there', pane.end.out.lying > 0.7 && pane.news.includes('glassSnow') && pane.news.every((n) => SKY_CALLS[n] && n.startsWith('glass')), [...new Set(pane.news)].join());
+    ok('and none of it gets in', footing() === 1 && cutting() === 1 && slickBall() === 0 && looseBall() === 1 && windiness() === 0 && sky.amount === 0);
+    ok('the daylight does', moodOf(-0.5, pane.end).sky[2] > moodOf(1, pane.end).sky[2] && moodOf(0.44, pane.end).through.t !== undefined);
+    ok('there is something to say about all of it, too', ['glass', 'glassRain', 'glassSnow', 'glassFog', 'glassFair'].every((x) => WEATHER_TALK[x]?.length >= 3));
     setSky({ kind: 'dome', amount: 0, temp: 70, wind: 0 });
     ok('a dome never changes', stepSky(5, 0.5).length === 0 && sky.amount === 0);
     setSky(FAIR);

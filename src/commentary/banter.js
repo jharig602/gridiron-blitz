@@ -213,6 +213,8 @@ const TOPICS = {
     if (!w) return null;
     // Thin fog is not worth pretending about, and a drizzle is not a downpour.
     const pools = [w.kind === 'fog' && w.amount < 0.35 ? 'clouds' : w.kind === 'rain' && w.amount < 0.3 ? 'drizzle' : w.kind];
+    // Under glass you can see it all, and none of it matters.
+    if (w.out) pools.splice(0, 1, 'glass', { rain: 'glassRain', snow: 'glassSnow', fog: 'glassFog' }[w.out.kind] || 'glassFair');
     if (w.kind !== 'dome') {
       if (w.temp <= 36) pools.push('cold');
       if (w.temp >= 85 && w.kind !== 'rain') pools.push('heat');
@@ -223,7 +225,7 @@ const TOPICS = {
     // Ordinary weather is only worth so much talk; a blizzard is the story of the day.
     const plain = ['clear', 'clouds', 'dome'].includes(w.kind) && pools.length === 1;
     const lines = pools.flatMap((k) => WEATHER_TALK[k] || []);
-    return [plain ? 0.8 : x.plays < 8 ? 3.4 : 2, pick(put(lines, { P: x.P, W: String(w.temp) }))];
+    return [plain ? 0.8 : x.plays < 8 ? 3.4 : 2, pick(put(lines, { P: x.P, W: String((w.out || w).temp) }))];
   },
   /** The division: that it is a rivalry, and who is winning it. */
   division(x) {

@@ -85,7 +85,7 @@ const at = (ring, s) => {
 };
 
 /** Concrete and steel. `far` is everything but the end behind the camera; `near` is that end. */
-export function buildBowl(open = false) {
+export function buildBowl(open = false, glass = false) {
   const far = new PropBuilder();
   const near = new PropBuilder();
   const sweep = (d0, z0, d1, z1, col, low = false) => {
@@ -133,7 +133,7 @@ export function buildBowl(open = false) {
       const [a, b] = [r[i], r[i + 1]];
       far.quad([a.x, a.y, 0], [b.x, b.y, 0], [b.x, b.y, OPEN_END.z], [a.x, a.y, OPEN_END.z], [0.14, 0.15, 0.175]);
     }
-    for (const m of MASTS) {
+    if (!glass) for (const m of MASTS) {
       far.tube([[m.x, m.y, 0], [m.x, m.y, m.z + 3]], 0.26, [0.3, 0.31, 0.34], 8);
       far.box([m.x - 2.7, m.y - 0.05, m.z - 0.3], [m.x + 2.7, m.y + 0.35, m.z + 3.1], [0.13, 0.135, 0.155]);
     }
@@ -143,9 +143,23 @@ export function buildBowl(open = false) {
     }
   }
   sweep(back, TOP_Z, back, ROOF_Z, [0.07, 0.075, 0.09]);
-  sweep(back, ROOF_Z, back - 11, ROOF_Z - 1.2, [0.09, 0.095, 0.115]);
-  sweep(back - 11, ROOF_Z - 1.2, back - 11, ROOF_Z - 0.2, [0.26, 0.27, 0.3]);
-  sweep(back - 11, ROOF_Z - 0.2, back + 1, ROOF_Z + 1.2, [0.16, 0.165, 0.19]);
+  // Under glass the rim goes all the way round, to hang the lights from and to hold the roof up.
+  sweep(back, ROOF_Z, back - 11, ROOF_Z - 1.2, [0.09, 0.095, 0.115], glass);
+  sweep(back - 11, ROOF_Z - 1.2, back - 11, ROOF_Z - 0.2, [0.26, 0.27, 0.3], glass);
+  sweep(back - 11, ROOF_Z - 0.2, back + 1, ROOF_Z + 1.2, [0.16, 0.165, 0.19], glass);
+  if (glass) {
+    // The bones of it: arches over the field, and posts up the end wall.
+    const steel = [0.42, 0.44, 0.48];
+    for (let y = VAULT.y0; y <= VAULT.y1 + 0.1; y += (VAULT.y1 - VAULT.y0) / 9) {
+      const arch = [];
+      for (let i = 0; i <= 18; i++) { const x = lerp(VAULT.x0, VAULT.x1, i / 18); arch.push([x, y, vaultZ(x) - 0.4]); }
+      far.tube(arch, 0.38, steel, 6);
+    }
+    for (const k of [0.2, 0.4, 0.6, 0.8]) { const x = lerp(VAULT.x0, VAULT.x1, k); far.tube([[x, VAULT.y0, vaultZ(x) - 0.4], [x, VAULT.y1, vaultZ(x) - 0.4]], 0.24, steel, 6); }
+    const w = ringAt(back - 0.8);
+    for (let i = GAP[0]; i <= GAP[1]; i++) far.tube([[w[i].x, w[i].y, 0], [w[i].x, w[i].y, ROOF_Z]], 0.2, steel, 6);
+    for (const z of [OPEN_END.z + 4.5, OPEN_END.z + 14]) far.tube(w.slice(GAP[0], GAP[1] + 1).map((q) => [q.x, q.y, z]), 0.15, steel, 6);
+  }
 
   // Grass-level: a dark apron so there is no seam under the wall.
   // The big screen's housing.
@@ -186,6 +200,34 @@ export function buildBowl(open = false) {
   return { far: far.build(), near: near.build() };
 }
 
+/** The glass roof: a shallow barrel over the hole in the ring. */
+const VAULT = { x0: X0 - (UPPER_AT + UPPER_DEPTH - 10.5), x1: X1 + (UPPER_AT + UPPER_DEPTH - 10.5), y0: Y0 - (UPPER_AT + UPPER_DEPTH - 10.5), y1: Y1 + (UPPER_AT + UPPER_DEPTH - 10.5) };
+const vaultZ = (x) => { const t = (2 * (x - VAULT.x0)) / (VAULT.x1 - VAULT.x0) - 1; return ROOF_Z - 0.4 + 12 * (1 - t * t); };
+/** Where outdoors starts, past the glass wall. */
+export const GLASS_Y = Y1 + UPPER_AT + UPPER_DEPTH;
+
+/** The panes: position, normal, and (across, up, 0 for wall or 1 for roof) in yards. */
+export function buildGlass() {
+  const v = [];
+  const quad = (a, b, c, d, n, uv, kind) => { for (const i of [0, 1, 2, 0, 2, 3]) v.push(...[a, b, c, d][i], ...n, ...uv[i], kind); };
+  const r = ringAt(UPPER_AT + UPPER_DEPTH - 0.5);
+  for (let i = GAP[0]; i < GAP[1]; i++) {
+    const [a, b] = [r[i], r[i + 1]];
+    const top = ROOF_Z - 0.4;
+    quad([a.x, a.y, 0], [b.x, b.y, 0], [b.x, b.y, top], [a.x, a.y, top], [-(a.nx + b.nx) / 2, -(a.ny + b.ny) / 2, 0], [[a.s, 0], [b.s, 0], [b.s, top], [a.s, top]], 0);
+  }
+  const N = 18;
+  for (let i = 0; i < N; i++) {
+    const [xa, xb] = [lerp(VAULT.x0, VAULT.x1, i / N), lerp(VAULT.x0, VAULT.x1, (i + 1) / N)];
+    const [za, zb] = [vaultZ(xa), vaultZ(xb)];
+    const l = Math.hypot(xb - xa, zb - za);
+    quad([xa, VAULT.y0, za], [xb, VAULT.y0, zb], [xb, VAULT.y1, zb], [xa, VAULT.y1, za], [(zb - za) / l, 0, -(xb - xa) / l], [[xa, VAULT.y0], [xb, VAULT.y0], [xb, VAULT.y1], [xa, VAULT.y1]], 1);
+    // The two half moons that close its ends.
+    for (const y of [VAULT.y0, VAULT.y1]) quad([xa, y, ROOF_Z - 0.4], [xb, y, ROOF_Z - 0.4], [xb, y, zb], [xa, y, za], [0, y > 0 ? -1 : 1, 0], [[xa, ROOF_Z], [xb, ROOF_Z], [xb, zb], [xa, za]], 0);
+  }
+  return new Float32Array(v);
+}
+
 /** Quads with a texture: the field wall, the ribbon board and the big screen. */
 export function buildScreens(open = false) {
   const strip = (d, z0, z1, tile, low = false) => {
@@ -220,7 +262,7 @@ export function buildScreens(open = false) {
 }
 
 /** Where the floodlights hang, for the glow sprites. */
-export function lightRig(open = false) {
+export function lightRig(open = false, glass = false) {
   const back = UPPER_AT + UPPER_DEPTH - 11.05;
   const ring = ringAt(back);
   const total = ring[ring.length - 1].s;
@@ -228,11 +270,11 @@ export function lightRig(open = false) {
   const n = Math.round(total / 13);
   for (let i = 0; i < n; i++) {
     const p = at(ring, ((i + 0.5) / n) * total);
-    if (open && p.gap) continue;
+    if (open && !glass && p.gap) continue;
     for (const o of [-1.7, 0, 1.7]) out.push({ x: p.x - p.ny * o, y: p.y + p.nx * o, z: ROOF_Z - 0.7, near: p.near, bank: i });
   }
   // Two rows of lamps on each mast at the open end: these are the ones you watch come on.
-  if (open) MASTS.forEach((m, i) => { for (let r = 0; r < 2; r++) for (let q = 0; q < 4; q++) out.push({ x: m.x - 1.95 + q * 1.3, y: m.y - 0.2, z: m.z + 0.45 + r * 1.75, near: false, bank: 40 + i * 5, mast: true, halo: r === 1 && q === 1 }); });
+  if (open && !glass) MASTS.forEach((m, i) => { for (let r = 0; r < 2; r++) for (let q = 0; q < 4; q++) out.push({ x: m.x - 1.95 + q * 1.3, y: m.y - 0.2, z: m.z + 0.45 + r * 1.75, near: false, bank: 40 + i * 5, mast: true, halo: r === 1 && q === 1 }); });
   return out;
 }
 
@@ -377,7 +419,7 @@ const LIGHT_KEYS = [
   [1, { ...MOODS.night, high: -20, crowdSun: [0, 0, 0], glow: [0, 0, 0], glowK: 0, dusk: 0 }],
 ];
 /** What is behind the open end: how much mountain, how much city, how many trees. */
-const LAND = { DEN: [1, 0.55, 0.3], LV: [0.7, 0.9, 0], LAV: [0.5, 0.7, 0.2], SEA: [0.9, 0.8, 0.7], VAN: [1, 0.8, 0.7], MUN: [0.85, 0.4, 0.6], RIO: [0.95, 0.6, 0.5], ARI: [0.6, 0.5, 0], TOK: [0.6, 1, 0.1], MEX: [0.8, 0.8, 0.2], SF: [0.45, 0.9, 0.3], LAR: [0.6, 0.75, 0.1], PIT: [0.4, 0.8, 0.6], TEN: [0.35, 0.6, 0.7], GB: [0.12, 0.2, 1], BUF: [0.12, 0.45, 0.8], NE: [0.25, 0.3, 1], NYS: [0.05, 1.25, 0.1], NYE: [0.05, 1.25, 0.1], CHI: [0, 1.25, 0.1], CAR: [0.3, 0.7, 0.8], MAD: [0.5, 0.6, 0.2], LDN: [0.08, 0.9, 0.4], TOR: [0.05, 1.1, 0.2] };
+const LAND = { MIN: [0, 1, 0.5], DET: [0, 1.05, 0.3], IND: [0, 0.9, 0.4], DEN: [1, 0.55, 0.3], LV: [0.7, 0.9, 0], LAV: [0.5, 0.7, 0.2], SEA: [0.9, 0.8, 0.7], VAN: [1, 0.8, 0.7], MUN: [0.85, 0.4, 0.6], RIO: [0.95, 0.6, 0.5], ARI: [0.6, 0.5, 0], TOK: [0.6, 1, 0.1], MEX: [0.8, 0.8, 0.2], SF: [0.45, 0.9, 0.3], LAR: [0.6, 0.75, 0.1], PIT: [0.4, 0.8, 0.6], TEN: [0.35, 0.6, 0.7], GB: [0.12, 0.2, 1], BUF: [0.12, 0.45, 0.8], NE: [0.25, 0.3, 1], NYS: [0.05, 1.25, 0.1], NYE: [0.05, 1.25, 0.1], CHI: [0, 1.25, 0.1], CAR: [0.3, 0.7, 0.8], MAD: [0.5, 0.6, 0.2], LDN: [0.08, 0.9, 0.4], TOR: [0.05, 1.1, 0.2] };
 export const landOf = (i) => [...(LAND[TEAMS[i].abbr] || [0.15, 0.75, 0.5]), (i * 7.31) % 50];
 
 const mixOf = (a, b, k) => (typeof a === 'number' ? a + (b - a) * k : a.map((q, i) => q + (b[i] - q) * k));
@@ -431,6 +473,14 @@ export function moodOf(mood, w) {
   // It moves all game, so in hundredths: nobody can see a step that size.
   const amt = Math.round(w.amount * 100) / 100;
   const n = nightness(mood);
+  if (w.out) {
+    // Under glass: the lamps are always on, but the day gets in with them. `through` is what is out there.
+    const through = moodOf(mood, w.out);
+    const k = 0.42 * (1 - n);
+    const day = {};
+    for (const q of ['sky', 'crowd', 'fillCol']) day[q] = mixOf(INDOORS[q], through[q], k);
+    return { ...INDOORS, ...day, through };
+  }
   const key = `${timed ? mood.toFixed(3) : mood}|${w.kind}|${amt}|${w.under ? w.under.kind + w.under.amount.toFixed(2) : ''}`;
   let out = airs.get(key);
   if (out) return out;

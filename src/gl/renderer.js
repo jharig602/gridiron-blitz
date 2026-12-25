@@ -5,7 +5,7 @@ import { buildPlayer, buildCivilian, buildBall, STRIDE } from './mesh.js';
 import { BONE_TEXELS } from './skeleton.js';
 import { digitAtlas, markAtlas, fieldPaint, ribbon, wallPaint, createBoard, createCaption, signAtlas } from './paint.js';
 import { createTracks, TRACK } from './tracks.js';
-import { buildBowl, buildScreens, buildCrowd, buildPost, fanMesh, lightRig, SKY_DOME, landOf, OPEN_END, moodOf, nightness, lampAt, RIM, buildSigns, SIGN_GRID } from './world.js';
+import { buildGlass, GLASS_Y, buildBowl, buildScreens, buildCrowd, buildPost, fanMesh, lightRig, SKY_DOME, landOf, OPEN_END, moodOf, nightness, lampAt, RIM, buildSigns, SIGN_GRID } from './world.js';
 
 /**
  * THE 3D RENDERER. Draws one VIEW — a camera, some posed people, a ball, some sprites — into its own
@@ -50,6 +50,23 @@ export function gameMatrix(cam) {
 
 /** How dark the shadow of a cloud is as it goes over. Fog hides it, and gives it back. */
 const shadeOf = (w) => (w.kind === 'clear' ? 0.5 : w.kind === 'clouds' ? 0.62 - 0.35 * w.amount : w.kind === 'fog' ? shadeOf(w.under || { kind: 'clear' }) * (1 - Math.min(1, w.amount * 2.2)) : 0);
+
+/** Lightning: the whole bowl goes white for a blink, and the shadows with it. */
+function lightning(M, f) {
+  if (!f) return M;
+  const lift = (c, k) => [c[0] + 0.8 * k, c[1] + 0.9 * k, c[2] + 1.15 * k];
+  return { ...M, sky: lift(M.sky, f * 1.1), fillCol: lift(M.fillCol, f * 1.6), crowd: lift(M.crowd, f * 0.5), top: lift(M.top, f * 0.3), mid: lift(M.mid, f * 0.4), low: lift(M.low, f * 0.45), fog: [...lift(M.fog, f * 0.22), M.fog[3]] };
+}
+
+/** A gust in a blizzard: for a second or two there is hardly anything there. */
+function gusting(M, air, mood) {
+  if (!air.gust || air.kind !== 'snow') return M;
+  const w = air.white || 0;
+  const lit = nightness(mood);
+  const pale = [0.56 - 0.26 * lit, 0.59 - 0.265 * lit, 0.64 - 0.27 * lit];
+  const thick = Math.min(WEATHER.WHITE_AIR, M.fog[3] * (1 + 1.1 * air.gust * air.amount));
+  return { ...M, fog: [...pale.map((q, i) => M.fog[i] + (q - M.fog[i]) * w * 0.85), thick + (WEATHER.WHITE_AIR - thick) * w] };
+}
 
 export function createRenderer(quality = 'high') {
   const canvas = document.createElement('canvas');
@@ -99,7 +116,7 @@ export function createRenderer(quality = 'high') {
       person: make(SH.PERSON_VS, SH.PERSON_FS), personZ: make(SH.PERSON_SHADOW_VS, SH.DEPTH_FS),
       field: make(SH.FIELD_VS, SH.FIELD_FS), prop: make(SH.PROP_VS, SH.PROP_FS), propZ: make(SH.PROP_VS, SH.DEPTH_FS),
       ball: make(SH.PROP_VS, SH.BALL_FS), screen: make(SH.SCREEN_VS, SH.SCREEN_FS), crowd: make(SH.CROWD_VS, SH.CROWD_FS),
-      sky: make(SH.SKY_VS, SH.SKY_FS), sprite: make(SH.SPRITE_VS, SH.SPRITE_FS), fall: make(SH.FALL_VS, SH.FALL_FS),
+      sky: make(SH.SKY_VS, SH.SKY_FS), sprite: make(SH.SPRITE_VS, SH.SPRITE_FS), fall: make(SH.FALL_VS, SH.FALL_FS), glass: make(SH.PROP_VS, SH.GLASS_FS),
     };
   } catch (err) {
     console.error('3D renderer unavailable:', err);
@@ -144,13 +161,14 @@ export function createRenderer(quality = 'high') {
 
   const meshes = { player: skinned(buildPlayer()), civ: skinned(buildCivilian()) };
   const post = props(buildPost());
-  // Two buildings: a bowl with a roof on it, and one with an open end. Each made the first time it is needed.
+  // Three buildings: a bowl with a roof on it (false), one with an open end (true), and one behind 'glass'. Each made the first time it is needed.
   const built = {};
   const building = (open) => (built[open] ||= (() => {
-    const w = buildBowl(open);
-    const q = buildScreens(open);
+    const glass = open === 'glass';
+    const w = buildBowl(!!open, glass);
+    const q = buildScreens(!!open);
     return {
-      bowl: { far: props(w.far), near: props(w.near) }, lamps: lightRig(open),
+      bowl: { far: props(w.far), near: props(w.near) }, lamps: lightRig(!!open, glass), glass: glass ? props(buildGlass()) : null,
       screens: { wall: { far: quads(q.wall.far), near: quads(q.wall.near) }, ribbon: { far: quads(q.ribbon.far), near: quads(q.ribbon.near) }, board: quads(q.board), video: quads(q.video), caption: quads(q.caption) },
     };
   })());
@@ -258,6 +276,7 @@ export function createRenderer(quality = 'high') {
 
   const tracks = createTracks(gl);
   let openEnd = true;
+  let plan = true;
   let land = [0.15, 0.75, 0.5, 0];
   const IDENT = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
   let venue = '';
@@ -294,12 +313,14 @@ export function createRenderer(quality = 'high') {
     resize(w, h) { if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } },
 
     /** Dress the building for a game. Cheap to call every frame; it only works when something changed. */
+    /** `roof` is false, true, or 'glass'. */
     setVenue(home, away, roofed = false) {
       const key = `${home}|${away}|${level}|${roofed}`;
       if (key === venue) return;
       const newHome = venue.split('|')[0] !== String(home);
       venue = key;
-      openEnd = !roofed;
+      openEnd = roofed !== true;
+      plan = roofed === 'glass' ? 'glass' : openEnd;
       land = landOf(home);
       if (newHome) {
         for (const [k, src, repeat] of [['paint', fieldPaint(home), false], ['ribbon', ribbon(home), true], ['wall', wallPaint(home), true]]) {
@@ -361,20 +382,13 @@ export function createRenderer(quality = 'high') {
       const k = (c, f) => c.map((q) => q * f);
       M = { ...M, sunCol: k(M.sunCol, v.dim), fillCol: k(M.fillCol, v.dim), sky: k(M.sky, v.dim), crowd: k(M.crowd, v.dim * 0.9), sun: v.sun || M.sun, fill: v.fill || M.fill };
     }
-    if (W0?.flash) {
-      // The whole bowl goes white for a blink, and the shadows with it.
-      const f = W0.flash;
-      const lift = (c, k) => [c[0] + 0.8 * k, c[1] + 0.9 * k, c[2] + 1.15 * k];
-      M = { ...M, sky: lift(M.sky, f * 1.1), fillCol: lift(M.fillCol, f * 1.6), crowd: lift(M.crowd, f * 0.5), top: lift(M.top, f * 0.3), mid: lift(M.mid, f * 0.4), low: lift(M.low, f * 0.45), fog: [...lift(M.fog, f * 0.22), M.fog[3]] };
+    // `Air` is the weather that is out there and `Sky` the light of it. Under glass the room is neither.
+    const Air = W0?.out || W0;
+    if (Air) {
+      if (M.through) M = { ...lightning(M, (Air.flash || 0) * 0.4), through: gusting(lightning(M.through, Air.flash), Air, v.mood) };
+      else M = gusting(lightning(M, Air.flash), Air, v.mood);
     }
-    if (W0?.gust && W0.kind === 'snow') {
-      // A gust in a blizzard: for a second or two there is hardly anything there.
-      const w = W0.white || 0;
-      const lit = nightness(v.mood);
-      const pale = [0.56 - 0.26 * lit, 0.59 - 0.265 * lit, 0.64 - 0.27 * lit];
-      const thick = Math.min(WEATHER.WHITE_AIR, M.fog[3] * (1 + 1.1 * W0.gust * W0.amount));
-      M = { ...M, fog: [...pale.map((q, i) => M.fog[i] + (q - M.fog[i]) * w * 0.85), thick + (WEATHER.WHITE_AIR - thick) * w] };
-    }
+    const Sky = M.through || M;
     const outside = !!W0 && W0.kind !== 'dome';
     const tv = v.cam.type === 'tv';
     let VP;
@@ -440,6 +454,19 @@ export function createRenderer(quality = 'high') {
     gl.depthMask(true);
 
     const sun = norm(M.sun);
+    const falling = (w, { at, box, big, k }) => {
+      const snow = w.kind === 'snow';
+      gl.depthMask(false);
+      gl.useProgram(P.fall.p);
+      set(P.fall, {
+        uVP: VP, uEye: eye, uRight: right, uUp: up, uTime: v.time % 1000, uSnowy: snow ? 1 : 0, uFell: w.fell ?? v.time % 1000, uFlake: w.flake ?? 0.5, uWhite: w.white || 0, uBox: box, uAt: at, uBig: big,
+        uBlow: (w.blow ?? w.wind ?? 1) * (snow ? 1.6 : 2.6), uDrift: (w.drift || 0) * (snow ? 1.6 : 2.6),
+        uTint: snow ? (big > 1 ? [0.94, 0.96, 1].map((q) => q * (1 - 0.35 * nightness(v.mood))) : [0.94, 0.96, 1]) : nightness(v.mood) > 0.5 ? [0.72, 0.8, 0.95] : [0.8, 0.85, 0.92],
+      });
+      gl.bindVertexArray(fallVao);
+      const most = quality === 'low' ? 1500 : snow ? 5200 : 6400;
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, Math.round(most * (0.12 + 0.88 * w.amount) * (0.8 + 0.4 * (w.gust || 0)) * k * (snow ? (1.7 - 0.95 * (w.flake ?? 0.5)) * (1 + 0.9 * (w.white || 0)) : 1)));
+    };
     const ballM = v.ball ? ballMatrix(v.ball) : null;
 
     // --- shadows ----------------------------------------------------------------------------------
@@ -489,7 +516,7 @@ export function createRenderer(quality = 'high') {
     if (count) { use(P.person); drawPeople(); }
     if (ballM) { use(P.ball, { uModel: ballM, uAlpha: v.ball.alpha ?? 1 }); drawProps(ball); }
 
-    const { bowl, screens, lamps } = v.venue ? building(openEnd) : {};
+    const { bowl, screens, lamps, glass } = v.venue ? building(plan) : {};
     if (v.venue) {
       const near = tv;
       use(P.prop);
@@ -531,7 +558,8 @@ export function createRenderer(quality = 'high') {
         gl.bindVertexArray(crowdBuf[k].vao);
         gl.drawArraysInstanced(gl.TRIANGLES, 0, fan.length / 3, crowdBuf[k].n);
       }
-      use(P.field, { uPaint: 4, uTrack: 5, uTrackAt: [TRACK.x0, TRACK.y0, TRACK.w, tracks.flip ? -TRACK.h : TRACK.h], uMud: W0?.mud ?? 0, uWhite: W0?.white || 0, uDrift: W0?.drift || 0, uLines: v.lines || [-99, -99, 0, 0], uSurround: [0.1, 0.2, 0.1], uIce: v.ice ? 1 : 0, uWet: W0?.wet ?? 0, uSnow: W0?.lying ?? 0, uShade: outside && nightness(v.mood) < 0.3 ? shadeOf(W0) : 0, uRain: W0?.kind === 'rain' ? W0.amount : 0 });
+      use(P.field, { uPaint: 4, uTrack: 5, uTrackAt: [TRACK.x0, TRACK.y0, TRACK.w, tracks.flip ? -TRACK.h : TRACK.h], uMud: W0?.mud ?? 0, uWhite: W0?.white || 0, uDrift: W0?.drift || 0, uLines: v.lines || [-99, -99, 0, 0], uSurround: [0.1, 0.2, 0.1], uIce: v.ice ? 1 : 0, uWet: W0?.wet ?? 0, uSnow: W0?.lying ?? 0, uShade: outside && nightness(v.mood) < 0.3 ? shadeOf(W0) : 0, uRain: W0?.kind === 'rain' ? W0.amount : 0,
+        uOutAir: W0?.out ? Sky.fog : [0, 0, 0, 0], uOutSnow: Air?.kind === 'snow' && W0.out ? [...[0.42, 0.45, 0.5].map((q) => q * (1 - 0.72 * nightness(v.mood))), GLASS_Y] : [0, 0, 0, GLASS_Y] });
       bind(4, tex.paint);
       gl.bindVertexArray(fieldVao);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
@@ -545,7 +573,7 @@ export function createRenderer(quality = 'high') {
     if (v.venue) {
       gl.depthFunc(gl.LEQUAL);
       gl.useProgram(P.sky.p);
-      set(P.sky, { uVP: VP, uEye: eye, uTop: M.top, uMid: M.mid, uLow: M.low, uStars: M.stars, uCloud: M.cloud, uCover: M.cover || 0, uDisc: M.disc || [0, 0, -1], uHalo: [...(M.glow || [0, 0, 0]), M.glowK || 0], uDusk: M.dusk || 0, uFogC: [M.fog[0], M.fog[1], M.fog[2]], uFall: W0?.kind === 'rain' ? W0.amount : 0, uGust: W0?.drift || 0, uLand: land, uLit: nightness(v.mood), uHaze: 1 - Math.exp(-M.fog[3] * 150), uFlash: W0?.flash || 0, uBolt: W0?.where || 0, uRoof: M.roof || 0, uTime: v.time });
+      set(P.sky, { uVP: VP, uEye: eye, uTop: Sky.top, uMid: Sky.mid, uLow: Sky.low, uStars: Sky.stars, uCloud: Sky.cloud, uCover: Sky.cover || 0, uDisc: Sky.disc || [0, 0, -1], uHalo: [...(Sky.glow || [0, 0, 0]), Sky.glowK || 0], uDusk: Sky.dusk || 0, uFogC: [Sky.fog[0], Sky.fog[1], Sky.fog[2]], uFall: Air?.kind === 'rain' ? W0.amount : 0, uGust: Air?.drift || 0, uLand: land, uLit: nightness(v.mood), uHaze: 1 - Math.exp(-Sky.fog[3] * 150), uFlash: Air?.flash || 0, uBolt: Air?.where || 0, uRoof: M.roof || 0, uTime: v.time });
       gl.bindVertexArray(skyVao);
       gl.drawArrays(gl.TRIANGLES, 0, SKY_DOME.length / 3);
     }
@@ -553,6 +581,14 @@ export function createRenderer(quality = 'high') {
     // --- see-through things, last -----------------------------------------------------------------
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    if (glass && W0?.out) {
+      // What is falling out there, and then the glass in front of it.
+      gl.depthMask(false);
+      if (Air.kind === 'rain' || Air.kind === 'snow') falling(Air, { at: [FIELD.WIDTH / 2, GLASS_Y + 25, 0], box: [170, 46, 42], big: 6, k: target ? 0.25 : 0.75 });
+      use(P.glass, { uOn: [Air.kind === 'rain' ? Air.amount : 0, Air.lying || 0, nightness(v.mood), 0.8 - 0.55 * nightness(v.mood)] });
+      drawProps(glass);
+      gl.depthMask(true);
+    }
     if (v.posts) {
       for (const [i, y] of [FIELD.Y_MAX, FIELD.Y_MIN].entries()) {
         const a = v.posts[i];
@@ -611,19 +647,9 @@ export function createRenderer(quality = 'high') {
     }
     if (W0 && (W0.kind === 'rain' || W0.kind === 'snow')) {
       // Hung in a box that travels with the camera and stands still in the world.
-      const snow = W0.kind === 'snow';
       const f = tv ? norm([v.cam.at[0] - eye[0], v.cam.at[1] - eye[1], 0]) : [0, 1, 0];
       const reach = tv ? 13 : 24;
-      gl.depthMask(false);
-      gl.useProgram(P.fall.p);
-      set(P.fall, {
-        uVP: VP, uEye: eye, uRight: right, uUp: up, uTime: v.time % 1000, uSnowy: snow ? 1 : 0, uFell: W0.fell ?? v.time % 1000, uFlake: W0.flake ?? 0.5, uWhite: W0.white || 0, uBox: [46, 40, 22],
-        uAt: [eye[0] + f[0] * reach, eye[1] + f[1] * reach, 0], uBlow: (W0.blow ?? W0.wind ?? 1) * (snow ? 1.6 : 2.6), uDrift: (W0.drift || 0) * (snow ? 1.6 : 2.6),
-        uTint: snow ? [0.94, 0.96, 1] : nightness(v.mood) > 0.5 ? [0.72, 0.8, 0.95] : [0.8, 0.85, 0.92],
-      });
-      gl.bindVertexArray(fallVao);
-      const most = quality === 'low' ? 1500 : snow ? 5200 : 6400;
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, Math.round(most * (0.12 + 0.88 * W0.amount) * (0.8 + 0.4 * (W0.gust || 0)) * (target ? 0.4 : 1) * (snow ? (1.7 - 0.95 * (W0.flake ?? 0.5)) * (1 + 0.9 * (W0.white || 0)) : 1)));
+      falling(W0, { at: [eye[0] + f[0] * reach, eye[1] + f[1] * reach, 0], box: [46, 40, 22], big: 1, k: target ? 0.4 : 1 });
     }
     gl.depthMask(true);
     gl.bindVertexArray(null);

@@ -17,6 +17,9 @@ import { stream } from '../core/rng.js';
  * is 'in' when fog rolls in at `turnAt` of the way through a dry game, 'out' when it lifts for good.
  * `news` is what has just changed, for the booth, and whoever reads it clears it.
  *
+ * Under a glass roof the kind is 'dome' and nothing gets in, but `out` is a whole other sky, moving on the
+ * far side of the glass: look at it, never play in it.
+ *
  * Both sides play in it, so it never favors anybody. Every effect is one function below with one
  * hook, and in fair weather each of them is exactly nothing: DBG.feel() is measured in fair weather.
  */
@@ -31,9 +34,14 @@ export let sky = FAIR;
  * what it has left behind so far, on the ground and on the people; `gust` and `flash` are this instant.
  */
 export function setSky(w) {
-  if (!w) { sky = FAIR; return sky; }
+  sky = w ? begin(w) : FAIR;
+  return sky;
+}
+
+function begin(w) {
+  if (w.out) return { ...w, out: begin(w.out), news: null };
   const wet = w.kind === 'rain';
-  sky = {
+  return {
     ...w, base: w.amount, gust: 0, blow: w.wind, drift: 0, flash: 0, trend: 0, t: 0, gustT: 3, since: 0, thunder: [],
     heavy: true, spell: 1, spellT: between(WEATHER.SPELL), news: null, under: null,
     // Flakes: 0 is dry powder, 1 is great wet clumps. Near freezing they are big, and they come and go.
@@ -42,7 +50,6 @@ export function setSky(w) {
     // When the worst of it comes through.
     peak: 0.2 + 0.65 * (((w.temp * 7 + w.amount * 1000) % 97) / 97),
   };
-  return sky;
 }
 
 /**
@@ -50,7 +57,20 @@ export function setSky(w) {
  * heard this tick, as strengths: the light always gets here first.
  */
 export function stepSky(dt, through) {
-  const s = sky;
+  if (sky.out) {
+    const heard = advance(sky.out, dt, through);
+    const turned = THROUGH_GLASS[sky.out.news];
+    if (turned) sky.news = turned;
+    sky.out.news = null;
+    return heard.map((k) => k * 0.45);
+  }
+  return advance(sky, dt, through);
+}
+
+/** What is worth looking up at the glass for. */
+const THROUGH_GLASS = { fogIn: 'glassFog', fogBack: 'glassFog', downpour: 'glassRain', squall: 'glassSnow', whiteout: 'glassSnow' };
+
+function advance(s, dt, through) {
   if (s === FAIR || s.kind === 'dome') return [];
   s.t += dt;
   // Gusts: up fast, away slowly, and never quite when you expect one.
@@ -132,7 +152,8 @@ export function forecast(abbr, week, rnd = Math.random, forced = null) {
   const at = CLIMATE[abbr] || CLIMATE.PHI;
   const k = clamp(week / LAST_WEEK, 0, 1);
   const roll = [rnd(), rnd(), rnd(), rnd(), rnd(), rnd()];
-  if (at.roof && !forced) return { kind: 'dome', amount: 0, temp: 70, wind: 0 };
+  const indoors = { kind: 'dome', amount: 0, temp: 70, wind: 0 };
+  if (at.roof && at.roof !== 'glass' && !forced) return indoors;
   let temp = Math.round(lerp(at.sept, at.jan, k) + (roll[0] + roll[1] - 1) * WEATHER.TEMP_SPREAD);
   const wet = lerp(at.wetSept, at.wetJan, k);
   let kind = roll[2] < wet ? (temp <= WEATHER.SNOW_BELOW ? 'snow' : 'rain') : roll[2] < wet + 0.3 ? 'clouds' : 'clear';
@@ -150,7 +171,8 @@ export function forecast(abbr, week, rnd = Math.random, forced = null) {
   const later = {};
   if (!forced && kind === 'fog' && luck < WEATHER.FOG_LIFTS) Object.assign(later, { turns: 'out', turnAt: lerp(0.25, 0.7, when) });
   if (!forced && (kind === 'clear' || kind === 'clouds') && temp > 32 && temp < 70 && wind < 1.3 && luck < (FOG[abbr] || 0) * 0.8 + WEATHER.FOG_LATER) Object.assign(later, { turns: 'in', turnAt: lerp(0.15, 0.6, when), turnBase: lerp(0.5, 1, roll[3]) });
-  return { ...later, kind, amount, temp, wind, storm: kind === 'rain' && amount >= WEATHER.STORM_FROM && temp >= WEATHER.STORM_TEMP };
+  const w = { ...later, kind, amount, temp, wind, storm: kind === 'rain' && amount >= WEATHER.STORM_FROM && temp >= WEATHER.STORM_TEMP };
+  return at.roof && !forced ? { ...indoors, out: w } : w;
 }
 
 /** The same week in the same city is the same weather, however often you look at it. */
@@ -158,6 +180,7 @@ export const forecastFor = (abbr, week, year, forced = null) => forecast(abbr, w
 
 /** "SNOW, 24°", "INDOORS". */
 export function skyWords(w) {
+  if (w.out) return `INDOORS. OUTSIDE: ${skyWords(w.out)}`;
   if (w.kind === 'dome') return 'INDOORS';
   const much = (w.base ?? w.amount) > 0.7;
   const what = { clear: w.temp >= 85 ? 'HOT AND SUNNY' : 'CLEAR', clouds: 'CLOUDY', fog: much ? 'THICK FOG' : 'FOG', rain: w.storm ? 'THUNDERSTORMS' : much ? 'HEAVY RAIN' : 'RAIN', snow: much ? (w.wind >= 1.3 ? 'BLIZZARD' : 'HEAVY SNOW') : 'SNOW' }[w.kind];

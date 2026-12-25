@@ -1809,7 +1809,8 @@ function update(dt) {
   if (turn) {
     // Said at the next quiet moment, and only outdoors: it is news, not a play.
     if (sky.kind !== 'dome') { state.dayNews = turn; state.newsAt = state.time; }
-    if (turn === 'lampsOn') audio.lampsOn();
+    else if (sky.out && turn === 'sunset' && sky.out.kind === 'clear') { state.dayNews = 'glassSunset'; state.newsAt = state.time; }
+    if (turn === 'lampsOn' && sky.kind !== 'dome') audio.lampsOn();
   }
   onAir.night = isDark();
 
@@ -4075,7 +4076,8 @@ function planBroadcast(ctx) {
   state.newsAt = -999;
   onAir.day = day;
   onAir.sky = sky;
-  audio.setWeather(sky.kind, sky.amount, sky.wind);
+  const air = sky.out || sky;
+  audio.setWeather(air.kind, air.amount, air.wind, !!sky.out);
   onAir.night = isDark();
 }
 
@@ -4285,7 +4287,8 @@ function updateHype(dt) {
     state.hypeT = 0;
     audio.setCrowdLevel(state.crowd.level);
     audio.duckCrowd(isSpeaking());
-    audio.weatherNow(sky.amount, sky.gust || 0, sky.wind);
+    const air = sky.out || sky;
+    audio.weatherNow(air.amount, air.gust || 0, air.wind);
   }
 
   const lead = g.score[0] - g.score[1];

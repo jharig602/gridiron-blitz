@@ -181,6 +181,9 @@ function createParticles() {
 // THE SCENE
 // =================================================================================================
 
+/** What is overhead: false for nothing, true for a roof, 'glass' for one you can see out of. */
+const roofOf = (w) => (w?.kind !== 'dome' ? false : w.out ? 'glass' : true);
+
 export function createScene(quality) {
   const R = createRenderer(quality);
   if (!R) return null;
@@ -420,7 +423,7 @@ export function createScene(quality) {
 
       const [home, away] = state.matchup;
       state0 = state;
-      R.setVenue(home, away, state.sky?.kind === 'dome');
+      R.setVenue(home, away, roofOf(state.sky));
       fx.ground = state.sky?.kind;
       // A new game is a new field, and a change of hands turns it round.
       if (state.game !== groundOf) { groundOf = state.game; R.tracks.clear(); }
@@ -614,7 +617,7 @@ export function createScene(quality) {
       const there = pb.clip.matchup;
       if (there) state = { ...state, matchup: there };
       if (there && pb.clip.board) R.updateBoard(there, pb.clip.board.score, pb.clip.board.label, 'TOUCHDOWN');
-      R.setVenue(...state.matchup, state.sky?.kind === 'dome');
+      R.setVenue(...state.matchup, roofOf(state.sky));
       dressSidelines(state);
       writeSigns(state);
       const v = tapeView(state, pb, s, angle, dt);
