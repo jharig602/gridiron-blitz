@@ -1385,6 +1385,40 @@ export const KICK = {
  * reel steps one card at a time, so twenty runs behind one button would be a chore rather than a
  * choice — nine and eleven is about as far as a person will happily scroll under a play clock.
  */
+/** What one level of each perk is worth. See game/perks.js. */
+export const PERK = {
+  MAX: 3,
+  WHEELS: 0.035,           // on top speed
+  HAMMER: 0.2,             // on hit force
+  GLUE: 0.06,              // on the chance of a catch
+  HAWKS: 0.3,              // on a defender holding on to one he has reached
+  VICE: 0.32, POCKETS: 0.6,
+  TANK: 0.2,
+  CHAINS: 6,               // yards
+  WALL: 0.12,
+};
+
+/** The gauntlet: eight games, three lives, and what each rung is like. See arcade/gauntlet.js. */
+export const GAUNTLET = {
+  RUNGS: 8,
+  LIVES: 3,
+  QUARTER: 60,
+  LEVELS: ['rookie', 'rookie', 'normal', 'normal', 'veteran', 'veteran', 'blitz', 'blitz'],
+  EDGES: [0, 0, 1, 1, 2, 2, 3, 4],     // levels of perk the other side has
+  GHOSTS: [3, 6],          // the rungs where a club that no longer exists turns up
+  GHOST_RATING: 84,
+  LEGENDS_RATING: 93,
+  HEATS: 5,                // times round it gets harder
+  HEAT_EDGE: 1,            // more levels for them each time
+  CHOICES: 3,
+};
+
+/** Picking a team: how long its name stays up, and how long a game will wait for the voice to finish. */
+export const LOCKIN = { STRIP: 2.4, VOICE_AT: 0.22, LEAST: 1.3, MOST: 4.4, MOST_BOTH: 6.2, GRACE: 0.3 };
+
+/** The daily drive. */
+export const DAILY = { TRIES: 3, HOLD: 1.6 };
+
 export const PLAYBOOK = {
   RUNS_PER_TEAM: 9,
   PASSES_PER_TEAM: 11,

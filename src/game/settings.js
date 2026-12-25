@@ -175,6 +175,15 @@ function persist() {
 
 export const getSettings = () => settings;
 
+/**
+ * RULES FOR ONE GAME. The gauntlet and the daily drive are the same for everybody, so they bring their own
+ * difficulty, quarter length and weather and leave the player's settings alone. Nothing here is ever saved.
+ */
+let borrowed = null;
+export const borrowRules = (rules) => { borrowed = rules || null; };
+export const borrowing = () => !!borrowed;
+const rule = (key) => borrowed?.[key] ?? settings[key];
+
 export function setDifficulty(id) {
   if (DIFFICULTIES.some((d) => d.id === id)) {
     settings.difficulty = id;
@@ -208,7 +217,7 @@ export const cycleSky = cycle(SKIES, 'sky');
 export const cycleCrowd = cycle(CROWD_LEVELS, 'crowd');
 export const crowdVolume = () => CROWD_LEVELS.find((x) => x.id === settings.crowd).v;
 /** The weather the player asked for, or null to let the city decide. */
-export const forcedSky = () => (settings.sky === 'auto' ? null : settings.sky);
+export const forcedSky = () => (rule('sky') === 'auto' ? null : rule('sky'));
 
 export { naturalAvailable, naturalResting };
 export function toggleNatural() {
@@ -256,7 +265,7 @@ export function toggleMutator(id) {
   return settings.mutators[id];
 }
 
-export const mutatorOn = (id) => !!settings.mutators[id];
+export const mutatorOn = (id) => !!rule('mutators')[id];
 export const anyMutator = () => MUTATORS.some((m) => mutatorOn(m.id));
 
 /**
@@ -279,7 +288,7 @@ export const toggleAnnouncers = () => setAnnouncer();
 // ---------------------------------------------------------------------------------------------
 
 const currentDifficulty = () =>
-  DIFFICULTIES.find((d) => d.id === settings.difficulty) || DIFFICULTIES[1];
+  DIFFICULTIES.find((d) => d.id === rule('difficulty')) || DIFFICULTIES[1];
 
 /**
  * Speed multiplier for a CPU-driven player. 1.0 on PRO, so the default game is exactly the game
@@ -300,7 +309,7 @@ export const cpuCatchBonus = () => currentDifficulty().cpuCatch;
 export const cpuWits = () => currentDifficulty().wits;
 
 /** How long a quarter is, in game seconds. Read by `createGame` and by the quarter boundary. */
-export const quarterSeconds = () => settings.quarterLength;
+export const quarterSeconds = () => rule('quarterLength');
 
 /** Hit force multiplier. ROCKET HITS is the whole of pillar 2 turned up. */
 export const hitForceScale = () => (mutatorOn('rocketHits') ? HIT.ROCKET_SCALE : 1);

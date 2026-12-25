@@ -8,7 +8,7 @@ import { landingSpot } from '../game/ball.js';
 import { mutatorOn } from '../game/settings.js';
 import { createRenderer, LOOK_TEXELS } from './renderer.js';
 import { createRig, animateBody, animateCivilian, solve } from './skeleton.js';
-import { lum } from './paint.js';
+import { lum, markCell } from './paint.js';
 import { createPlayback } from './replay.js';
 import { SIGNS, ADULT_SIGNS } from '../data/signs.js';
 import { saltLead, tone } from '../data/salt.js';
@@ -54,7 +54,7 @@ export function dressPlayer(e, teamIdx) {
   put(a, 10, '#0c1018'); put(a, 11, l.hair?.color || '#1a1310'); put(a, 12, '#f0f0ec'); put(a, 13, l.skin);
   put(a, 14, u.helmet); put(a, 15, '#101114'); put(a, 16, u.stripe); put(a, 17, u.pantsStripe); put(a, 18, u.sockBand);
   put(a, 19, u.sleeveBand); put(a, 20, e.colorAccent); put(a, 21, u.numberEdge);
-  a.set([e.num ?? -1, teamIdx, 0, 0], 22 * 4);
+  a.set([e.num ?? -1, markCell(teamIdx), 0, 0], 22 * 4);
   a.set([0, 0, 0, ((e.num ?? 7) * 37 % 10) / 10], 23 * 4);
   put(a, 26, lum(u.helmet) > 0.55 ? '#1b1e24' : '#f1f1ec');
   const parts = ['body', 'shell', `mask_${l.mask}`];

@@ -315,6 +315,32 @@ function pickVoices() {
   ready = true;
 }
 
+/**
+ * THE STADIUM VOICE. Not one of the crew: the man in the rafters who says a team's name when somebody picks it.
+ * Low and slow, and in ONE breath: every separate piece costs the best part of a second of silence. He keeps off the caption feed, and says
+ * nothing when the announcers are muted.
+ */
+const RAFTERS = {
+  id: 'rafters', volume: 1, whole: true, match: /david|\bmark\b|\bguy\b|daniel|aaron|\bevan\b/i, accent: /en-us/i,
+  manner: { heat: 0, settle: 0, lift: 0, wander: 0 },
+};
+/** The deepest of the natural ones, best first. */
+const DEEP = [/christopher/i, /\beric\b/i, /steffan/i, /roger/i, /davis/i, /\bguy\b/i, /brian/i];
+export function stadiumVoice() {
+  const people = natural_ && !rested && synth ? synth.getVoices().filter(isNatural) : [];
+  const best = DEEP.map((re) => people.find((v) => re.test(v.name))).find(Boolean);
+  const voice = best || localVoices().sort((a, b) => suits(b, RAFTERS) - suits(a, RAFTERS))[0];
+  if (!voice) return null;
+  // Pushed all the way down, a woman's voice or a phone's sounds broken and not big.
+  const gentle = PHONE || FEMININE.test(voice.name);
+  return { ...RAFTERS, voice, rate: 0.9, pitch: gentle ? 0.74 : best ? 0.72 : 0.62, floor: 0.45 };
+}
+/** Say it from the rafters. False if nobody will hear it. */
+export function fromTheRafters(line) {
+  const seat = enabled ? stadiumVoice() : null;
+  return !!seat && perform(line, seat, 1, null);
+}
+
 export function initAnnouncer() {
   seatCrew(onAir.crew.id);
   if (!synth) return;

@@ -29,6 +29,7 @@ import { createCoach } from './game/coach.js';
 import { drawLens } from './gl/lens.js';
 import { drawField, drawFalling } from './game/field.js';
 import { drawGoalpost, drawWindRibbons, GOALPOST_YS } from './game/stadium.js';
+import { perkSpeed, perkStreak, setPerks, clearPerks } from './game/perks.js';
 import { makeBall, attachTo, throwTo, pitchTo, shakeLoose, killBall, updateBall, syncBallDraw, fumbleChance } from './game/ball.js';
 import {
   offenseSpots, defenseSpots,
@@ -64,6 +65,7 @@ import { buildHalftime } from './commentary/halftime.js';
 import { updateTips, clearTip } from './ui/tips.js';
 import { boxScore, buildPostgame } from './commentary/postgame.js';
 import { postgameCam, drawPostgame } from './ui/postgame.js';
+import './data/ghosts.js';
 import { TEAMS as ALL_TEAMS, TEAMS as TEAMS_ALL, randomTeam, kitFor } from './data/teams.js';
 import { rosterFor, leagueOveralls } from './data/roster.js';
 import { massOf } from './data/bodies.js';
@@ -76,6 +78,7 @@ import {
 } from './game/settings.js';
 import { applyRatings, bestReturner, returnSpeedOf, puntReturnYards } from './data/ratings.js';
 import { createSquad, activePlayer, chooseLineup, endOfPlay, chargeExertion, chargeWind, fatigueMult, rollInjury, stateOf, takeEvents, squadReport, nextManUp, lostToday } from './game/squad.js';
+import { createLockIn, dropLockIn, stepLockIn, drawLockIn } from './ui/lockin.js';
 import { createSelectState, updateTeamSelect, drawTeamSelect } from './ui/teamselect.js';
 import { createTitleState, updateTitle, drawTitle } from './ui/title.js';
 import { createSeasonUI, updateSeasonUI, drawSeasonUI } from './ui/season.js';
@@ -282,6 +285,7 @@ function updateTitleScreen(dt) {
  * The cooldown is short enough to be invisible and long enough to outlast one frame's substeps.
  */
 function setScreen(name) {
+  state.lockIn = null;
   state.screen = name;
   state.inputCooldown = 0.12;
 }
@@ -770,6 +774,21 @@ function updateSelectScreen(dt) {
   const back = wantsBack(p.bPressed, p2.bPressed);
   consumeEdges(p);
   consumeEdges(p2);
+  // The last name has been picked and is being said. Any press gets on with it.
+  const held = state.lockIn;
+  if (held) {
+    if (back && held.then) {
+      state.lockIn = dropLockIn();
+      state.select.done = false;
+      if (state.pickingCareerTeam && state.careerType !== 'rival') state.select.side = 0;
+      state.inputCooldown = 0.12;
+      return;
+    }
+    const press = !!held.then && (keys.confirm || keys2.confirm || keys.blitz || !!consumeTap());
+    if (!stepLockIn(held, dt, press)) return;
+    if (held.then) { state.lockIn = null; held.then(); return; }
+    if (held.over) state.lockIn = null;
+  }
   if (back) {
     // One step at a time: un-pick the first team before leaving the screen.
     if (state.select.side === 1) {
@@ -784,7 +803,10 @@ function updateSelectScreen(dt) {
     return;
   }
 
+  const was = state.select.side;
   const action = updateTeamSelect(state.select, p, keys, rand, keys2);
+  // The first of two: his name goes up while the next one is being chosen.
+  if (was === 0 && state.select.side === 1 && !(state.pickingCareerTeam && state.careerType !== 'rival')) state.lockIn = createLockIn([state.select.picks[0]]);
 
   // Starting a career picks franchises off the same grid an exhibition uses.
   //
@@ -802,26 +824,25 @@ function updateSelectScreen(dt) {
         if (second === first) second = (second + 1) % TEAMS_ALL.length;
         teams = [first, second];
       }
-      state.pickingCareerTeam = false;
-      season.begin(teams, undefined, state.careerType);
-      setMatchup(teams[0], teams[1] ?? (teams[0] === 0 ? 1 : 0));
-      state.seasonUI = createSeasonUI();
-      setScreen('season');
-      audio.blip(760, 0.12, 0.2);
-      audio.roar(1.0);
+      state.lockIn = createLockIn(teams, () => {
+        state.pickingCareerTeam = false;
+        season.begin(teams, undefined, state.careerType);
+        setMatchup(teams[0], teams[1] ?? (teams[0] === 0 ? 1 : 0));
+        state.seasonUI = createSeasonUI();
+        setScreen('season');
+        audio.blip(760, 0.12, 0.2);
+        audio.roar(1.0);
+      });
       return;
     }
   }
 
   if (!action) return;
 
-  if (action.type === 'blitz') {
-    const home = randomTeam(rand);
-    setMatchup(home, randomTeam(rand, home));
-  } else {
-    setMatchup(state.select.picks[0], state.select.picks[1]);
-  }
-  startGame(state.select.mode);
+  const blitz = action.type === 'blitz';
+  const home = blitz ? randomTeam(rand) : state.select.picks[0];
+  const away = blitz ? randomTeam(rand, home) : state.select.picks[1];
+  state.lockIn = createLockIn([home, away], () => { setMatchup(home, away); startGame(state.select.mode); }, blitz);
 }
 
 /**
@@ -2107,7 +2128,7 @@ function updateLive(dt, frozen = false) {
   for (const e of state.entities) {
     beginStep(e);
     // `slow` is a transient per-frame multiplier, so a value above 1 is a boost.
-    e.slow = e.onFire ? FIRE.SPEED : 1;
+    e.slow = (e.onFire ? FIRE.SPEED : 1) * perkSpeed(e.team);
     // CATCH-UP: the trailing side is a touch quicker. Kept on the body so the catch roll can read it.
     e.catchUp = behind[e.team] || 0;
     if (e.catchUp > 0) e.slow *= 1 + CATCHUP.SPEED * e.catchUp;
@@ -2982,7 +3003,7 @@ function handleHitEvent(ev) {
 function creditBigPlay(e, kind) {
   if (!e) return;
   e.fireStreak++;
-  if (e.onFire || e.fireStreak < FIRE.STREAK) return;
+  if (e.onFire || e.fireStreak < perkStreak(e.team, FIRE.STREAK)) return;
 
   e.onFire = true;
   e.fireT = 0;
@@ -4385,6 +4406,7 @@ function render(alpha) {
 
   if (state.screen === 'select') {
     drawTeamSelect(ctx, state.select, state.time, state.pickingCareerTeam);
+    if (state.lockIn) drawLockIn(ctx, state.lockIn);
     drawBack(ctx);
     drawTouchControls(ctx);
     window.DBG?.drawOverlay(ctx);

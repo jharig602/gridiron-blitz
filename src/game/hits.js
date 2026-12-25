@@ -2,6 +2,7 @@ import { HIT, TURBO, MOVES, FIRE, CELEB, LATE } from '../tuning.js';
 import { hitMultOf, bulldozes } from '../data/ratings.js';
 import { clamp } from '../core/mathx.js';
 import { hitForceScale } from './settings.js';
+import { perkHit } from './perks.js';
 
 /**
  * Contact resolution — Milestone 1 first pass.
@@ -184,7 +185,7 @@ export function resolveContacts(entities, events, opts = {}) {
       if (hitter.onFire) force *= FIRE.HIT_MULT;
       // The TACKLE rating, and the Headhunter trait. Strength is already in the mass ratio
       // above — this is specifically how well he brings people down.
-      force *= hitMultOf(hitter);
+      force *= hitMultOf(hitter) * perkHit(hitter.team);
 
       if (force < HIT.MIN_FORCE) {
         separate(a, b, nx, ny, dist, reach);
@@ -302,7 +303,7 @@ export function resolveLateHits(entities, events, rand = Math.random) {
     if (!v) continue;
     h.lateDone = true;
     v.lateHitBy = h;
-    const force = (LATE.FORCE + rand() * LATE.FORCE_JITTER) * hitMultOf(h);
+    const force = (LATE.FORCE + rand() * LATE.FORCE_JITTER) * hitMultOf(h) * perkHit(h.team);
     const len = Math.hypot(h.vx, h.vy) || 1;
     const kx = h.vx / len;
     const ky = h.vy / len;

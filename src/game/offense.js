@@ -2,6 +2,7 @@ import { PLAYAI, BALL, FIELD, MOVE } from '../tuning.js';
 import { clamp } from '../core/mathx.js';
 import { blockMultOf, routeSpeedOf } from '../data/ratings.js';
 import { routeFor } from './formations.js';
+import { perkBlock } from './perks.js';
 import { landingSpot, predictAlongRoute } from './ball.js';
 import { findLane, carrierMoves, diveTackle, leadFor, witsOf } from './instinct.js';
 
@@ -264,7 +265,7 @@ function blockPad(e, pad, ctx) {
   // single kickoff ran to the stall valve.
   if (dist < PLAYAI.BLOCK_HOLD * 2.6) {
     // STRENGTH decides how well a blocker actually holds his man.
-    const strength = PLAYAI.BLOCK_STRENGTH * (ctx.blockScale ?? 1) * blockMultOf(e);
+    const strength = PLAYAI.BLOCK_STRENGTH * (ctx.blockScale ?? 1) * blockMultOf(e) * perkBlock(e.team);
     target.slow = Math.min(target.slow, 1 - strength);
     target.blockedT = 0.12;
   }

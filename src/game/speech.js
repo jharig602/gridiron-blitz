@@ -92,7 +92,7 @@ export function delivery(text, seat, energy, i, n, wobble = 0) {
   rate *= 1 + wobble * 0.045 * wander;
   pitch *= 1 + wobble * 0.035 * wander;
   if (seat.soft) { rate = seat.rate + (rate - seat.rate) * 0.55; pitch = seat.pitch + (pitch - seat.pitch) * 0.5; }
-  return { rate: clamp(rate, 0.6, 1.7), pitch: clamp(pitch, 0.6, 1.5), volume: clamp((seat.volume ?? 1) * (0.86 + energy * 0.14 + (shout ? 0.05 : 0)), 0, 1) };
+  return { rate: clamp(rate, 0.6, 1.7), pitch: clamp(pitch, seat.floor ?? 0.6, 1.5), volume: clamp((seat.volume ?? 1) * (0.86 + energy * 0.14 + (shout ? 0.05 : 0)), 0, 1) };
 }
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -174,7 +174,7 @@ export function perform(line, seat, energy, onDone, onStall, onHeard) {
     synth.cancel();
     // A voice from a server phrases a whole line by itself, and every extra piece is another wait.
     const whole = speakable(line);
-    const parts = PHONE || seat.voice?.localService === false ? [whole] : breaths(whole);
+    const parts = PHONE || seat.whole || seat.voice?.localService === false ? [whole] : breaths(whole);
     // Browsers lose a line half way through if nothing is holding on to it.
     live.keep = [];
     let left = parts.length;

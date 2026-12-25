@@ -444,6 +444,9 @@ export function setRosterProvider(fn) {
   return was;
 }
 
+/** Put a team's roster in by hand. Only for teams outside the league: see data/ghosts.js. */
+export const seatRoster = (teamIndex, roster) => cache.set(teamIndex, roster);
+
 export function rosterFor(teamIndex) {
   if (provider) {
     const r = provider(teamIndex);

@@ -1,6 +1,7 @@
 import { FIELD, RULES } from '../tuning.js';
 import { clamp } from '../core/mathx.js';
 import { quarterSeconds } from './settings.js';
+import { toGain } from './perks.js';
 
 /**
  * Down, distance, possession, and the clock.
@@ -87,7 +88,7 @@ export function newDrive(g, team, startY = RULES.DRIVE_START_Y) {
   g.losY = clamp(startY, FIELD.Y_MIN + 1, 99);
   g.ballX = FIELD.WIDTH / 2;
   g.down = 1;
-  g.firstDownY = Math.min(g.losY + FIELD.FIRST_DOWN, 100);
+  g.firstDownY = Math.min(g.losY + toGain(team), 100);
   g.driveStartY = g.losY;
   g.phase = 'playcall';
   g.phaseT = 0;
@@ -106,7 +107,7 @@ export function spotBall(g, endY, endX) {
 
   if (g.losY >= g.firstDownY) {
     g.down = 1;
-    g.firstDownY = Math.min(g.losY + FIELD.FIRST_DOWN, 100);
+    g.firstDownY = Math.min(g.losY + toGain(g.possession), 100);
     return { result: 'first', gained };
   }
 

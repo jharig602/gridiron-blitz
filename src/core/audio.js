@@ -274,6 +274,71 @@ export function setCrowdLevel(v) {
   crowdTone?.frequency.setTargetAtTime((480 + clamp01(v) * 620) * hush, t, 0.5);
 }
 
+/** A team is chosen: a drum the size of a building, and one low chord with grit in it that opens and dies away. */
+export function slam() {
+  if (!ready || muted) return;
+  const t = ctx.currentTime;
+  // Into the room and round the empty stands.
+  const room = crowdOut();
+  const bus = ctx.createGain();
+  bus.gain.value = 0.56;           // everything lands on the same instant: any more and it clips
+  bus.connect(master);
+  if (room) bus.connect(room.out);
+  const send = (node) => node.connect(bus);
+  const down = (from, to, vol, len) => {
+    const o = ctx.createOscillator();
+    o.frequency.setValueAtTime(from, t);
+    o.frequency.exponentialRampToValueAtTime(to, t + len * 0.4);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
+    g.gain.setTargetAtTime(0.0001, t + 0.05, len / 4);
+    send(o.connect(g));
+    o.start(t);
+    o.stop(t + len + 0.3);
+  };
+  down(130, 41, 0.8, 1.9);
+  down(260, 82, 0.3, 0.4);
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuf;
+  const hit = ctx.createBiquadFilter();
+  hit.type = 'lowpass';
+  hit.frequency.setValueAtTime(3200, t);
+  hit.frequency.exponentialRampToValueAtTime(160, t + 0.5);
+  const hg = ctx.createGain();
+  hg.gain.setValueAtTime(0.34, t);
+  hg.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
+  send(src.connect(hit).connect(hg));
+  src.start(t);
+  src.stop(t + 0.8);
+
+  // Kept under the voice, which starts a moment later.
+  const grit = ctx.createWaveShaper();
+  grit.curve = Float32Array.from({ length: 257 }, (_, i) => Math.tanh(((i - 128) / 128) * 4));
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.setValueAtTime(260, t);
+  lp.frequency.linearRampToValueAtTime(1300, t + 0.16);
+  lp.frequency.exponentialRampToValueAtTime(240, t + 2.4);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.2, t + 0.03);
+  g.gain.setTargetAtTime(0.07, t + 0.1, 0.2);
+  g.gain.setTargetAtTime(0.0001, t + 1.3, 0.45);
+  send(grit.connect(lp).connect(g));
+  for (const [f, d] of [[55, -5], [55, 6], [82.4, 3], [110, -3]]) {
+    const o = ctx.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.value = f;
+    o.detune.value = d;
+    const v = ctx.createGain();
+    v.gain.value = 0.25;
+    o.connect(v).connect(grit);
+    o.start(t);
+    o.stop(t + 3.2);
+  }
+}
+
 /** The network theme: eight notes of brass over a drum, for a game somebody made a graphic for. */
 export function fanfare() {
   if (!ready || muted) return;

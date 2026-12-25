@@ -3,6 +3,7 @@ import { catchBonusOf, throwSpeedOf, accuracyErrorOf, intMultOf, gripOf } from '
 import { reachOf } from '../data/bodies.js';
 import { cpuCatchBonus } from './settings.js';
 import { slickBall, looseBall } from './weather.js';
+import { perkCatch, perkFumble, perkPick } from './perks.js';
 import { clamp } from '../core/mathx.js';
 
 /**
@@ -434,7 +435,7 @@ function tryCatch(ball, players, rand, events) {
   if (!onOffense) {
     // Defender in position: interception or a break-up.
     // AWARENESS turns a ball a defender got to into a ball he actually caught.
-    if (rand() < BALL.INT_BASE * intMultOf(best)) {
+    if (rand() < BALL.INT_BASE * intMultOf(best) * perkPick(best.team)) {
       attachTo(ball, best);
       events.push({ type: 'intercept', by: best, x: ball.x, y: ball.y });
     } else {
@@ -468,7 +469,7 @@ function tryCatch(ball, players, rand, events) {
   // would be lying about what it does.
   const chance = clamp(
     (contested ? BALL.CATCH_CONTESTED : BALL.CATCH_BASE) - depthPenalty + catchBonusOf(best, contested)
-      + (best.cpu ? cpuCatchBonus() : 0) + CATCHUP.CATCH * (best.catchUp || 0) - slickBall(),
+      + (best.cpu ? cpuCatchBonus() : 0) + CATCHUP.CATCH * (best.catchUp || 0) + perkCatch(best.team) - slickBall(),
     0.08, 0.99
   );
   if (rand() < chance) {
@@ -493,7 +494,7 @@ function tryCatch(ball, players, rand, events) {
 export function fumbleChance(victim, force) {
   if (force < FUMBLE.FROM) return 0;
   const reaching = victim.wasDiving ? FUMBLE.DIVE_REACH : 1;
-  return clamp((FUMBLE.BASE + (force - FUMBLE.FROM) * FUMBLE.PER_FORCE) * gripOf(victim) * reaching * looseBall(), 0, FUMBLE.MAX);
+  return clamp((FUMBLE.BASE + (force - FUMBLE.FROM) * FUMBLE.PER_FORCE) * gripOf(victim) * reaching * looseBall() * perkFumble(victim.team), 0, FUMBLE.MAX);
 }
 
 /**

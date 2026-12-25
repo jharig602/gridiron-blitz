@@ -2,6 +2,7 @@ import { MOVE, TURBO, MOVES, HIT, FIELD, FIRE } from '../tuning.js';
 import { clamp, angleDiff } from '../core/mathx.js';
 import { turboDrainScale, frictionScale } from './settings.js';
 import { footing, cutting } from './weather.js';
+import { perkDrain } from './perks.js';
 
 /**
  * Movement, turbo, and integration.
@@ -28,7 +29,7 @@ function updateTurbo(e, pad, dt) {
     // instead, so a high-stamina player gets more sprint AND gets it back sooner. Both default
     // to neutral when an entity has no ratings, which keeps DBG.feel() baselines stable.
     // INFINITE TURBO scales this to zero — the one hook for that mutator.
-    e.turbo -= TURBO.DRAIN * (e.onFire ? FIRE.TURBO_DRAIN : 1) * (e.turboDrainMult ?? 1) * turboDrainScale() * dt;
+    e.turbo -= TURBO.DRAIN * (e.onFire ? FIRE.TURBO_DRAIN : 1) * (e.turboDrainMult ?? 1) * turboDrainScale() * perkDrain(e.team) * dt;
     e.turboLock = TURBO.REFILL_DELAY;
   } else if (e.turboLock > 0) {
     e.turboLock -= dt;

@@ -1,5 +1,6 @@
 import { FIELD } from '../tuning.js';
 import { TEAMS } from '../data/teams.js';
+import { GHOSTS } from '../data/ghosts.js';
 import { mulberry32 } from '../core/rng.js';
 
 /**
@@ -98,6 +99,16 @@ const MARKS = {
   MUN: (c, a, b) => { c.fillStyle = a; c.beginPath(); c.roundRect(-0.66, -0.4, 1.02, 1.36, 0.12); c.fill(); ring(c, a, 0.42, 0.28, 0.36, 0.16, -1.5, 1.5); for (const x of [-0.42, -0.15, 0.12]) poly(c, b, [x - 0.06, -0.12, x + 0.06, -0.12, x + 0.06, 0.74, x - 0.06, 0.74]); for (const [x, y, r] of [[-0.56, -0.5, 0.24], [-0.24, -0.66, 0.28], [0.12, -0.6, 0.26], [0.34, -0.42, 0.18]]) disc(c, b, x, y, r); },
 };
 
+/** The clubs that folded, and the team that never was. */
+Object.assign(MARKS, {
+  AKR: (c, a, b) => { blob(c, a, 'M-1 -.12 C-.7 -.62 .55 -.66 1 -.1 C.55 .42 -.7 .38 -1 -.12Z'); poly(c, b, [-0.98, -0.12, -0.72, -0.62, -0.5, -0.46, -0.6, -0.12, -0.5, 0.22, -0.72, 0.4]); poly(c, b, [-0.22, 0.38, 0.4, 0.36, 0.3, 0.66, -0.12, 0.66]); line(c, b, 0.06, [-0.4, -0.12, 0.86, -0.12]); },
+  SCR: (c, a, b) => { ring(c, b, 0, -0.62, 0.3, 0.09, Math.PI, TAU); poly(c, b, [-0.42, -0.62, 0.42, -0.62, 0.3, -0.38, -0.3, -0.38]); poly(c, b, [-0.46, 0.66, 0.46, 0.66, 0.46, 0.92, -0.46, 0.92]); blob(c, a, 'M-.34 -.32 L.34 -.32 C.56 .02 .56 .3 .36 .6 L-.36 .6 C-.56 .3 -.56 .02 -.34 -.32Z'); blob(c, b, 'M0 -.18 C.28 .1 .26 .46 0 .5 C-.26 .46 -.28 .1 0 -.18Z'); },
+  BKN: (c, a, b) => { flip(c, () => { poly(c, a, [0.42, -0.86, 0.66, -0.86, 0.66, 0.9, 0.42, 0.9]); line(c, b, 0.07, [0.54, -0.72, 1.02, 0.18]); }); ring(c, b, 0, -1.05, 0.98, 0.08, 0.92, Math.PI - 0.92); poly(c, a, [-1, 0.2, 1, 0.2, 1, 0.4, -1, 0.4]); for (const x of [-0.24, 0, 0.24]) line(c, b, 0.045, [x, -0.08, x, 0.2]); },
+  BTE: (c, a, b) => { for (const s of [-0.46, 0, 0.46]) { c.fillStyle = a; c.beginPath(); c.roundRect(s - 0.2, -0.28, 0.4, 1.2, 0.08); c.fill(); } poly(c, b, [-0.7, 0.16, 0.7, 0.16, 0.7, 0.42, -0.7, 0.42]); line(c, b, 0.07, [0, -0.28, 0.06, -0.5, 0.3, -0.58, 0.42, -0.72], 'round'); c.save(); c.translate(0.5, -0.82); burst(c, a, 8, 0.1, 0.26); c.restore(); },
+  STL: (c, a, b) => { poly(c, a, [-1, 0.3, 0.9, 0.3, 0.62, 0.72, -0.8, 0.72]); poly(c, b, [-0.7, -0.06, 0.6, -0.06, 0.6, 0.24, -0.7, 0.24]); poly(c, a, [-0.5, -0.34, 0.36, -0.34, 0.36, -0.12, -0.5, -0.12]); for (const x of [-0.3, 0.06]) { poly(c, b, [x - 0.08, -0.92, x + 0.08, -0.92, x + 0.08, -0.38, x - 0.08, -0.38]); disc(c, a, x + 0.16, -0.98, 0.14, 0.1); } ring(c, b, -0.72, 0.42, 0.26, 0.1); blob(c, a, 'M-1 .86 C-.6 .76 -.4 .98 0 .86 C.4 .76 .6 .98 1 .86 L1 .98 L-1 .98Z'); },
+  LGD: (c, a, b) => { flip(c, () => { for (let i = 0; i < 5; i++) { const an = 0.35 + i * 0.5; c.save(); c.translate(Math.sin(an) * 0.78, Math.cos(an) * 0.78); c.rotate(-an + 1.1); disc(c, b, 0, 0, 0.11, 0.25); c.restore(); } }); burst(c, a, 5, 0.24, 0.6); },
+});
+
 /** Draw a team's mark centred at x, y with half-size r. */
 export function drawMark(ctx, teamIdx, x, y, r, main, second) {
   const fn = MARKS[TEAMS[teamIdx]?.abbr];
@@ -110,13 +121,18 @@ export function drawMark(ctx, teamIdx, x, y, r, main, second) {
 }
 
 /** Marks as masks: red is the main shape, green the second. Eight across, and as many rows as it takes. */
-export const MARK_ROWS = Math.ceil(TEAMS.length / 8);
+export const MARK_ROWS = Math.ceil((TEAMS.length + GHOSTS.length) / 8);
+/** Which cell a team is in. The clubs that folded come after the forty. */
+export const markCell = (i) => (i < 0 ? TEAMS.length + GHOSTS.indexOf(i) : i);
 export function markAtlas(cell = 160) {
   const c = canvas(cell * 8, cell * MARK_ROWS);
   const x = c.getContext('2d');
   x.fillStyle = '#000';
   x.fillRect(0, 0, c.width, c.height);
-  TEAMS.forEach((t, i) => drawMark(x, i, ((i % 8) + 0.5) * cell, (Math.floor(i / 8) + 0.5) * cell, cell * 0.38, '#f00', '#0f0'));
+  for (const i of [...TEAMS.keys(), ...GHOSTS]) {
+    const at = markCell(i);
+    drawMark(x, i, ((at % 8) + 0.5) * cell, (Math.floor(at / 8) + 0.5) * cell, cell * 0.38, '#f00', '#0f0');
+  }
   return c;
 }
 
