@@ -35,6 +35,80 @@ export function installListen(DBG) {
     return { crew: onAir.crew.id, finished: g.phase === 'final', lines: out };
   };
 
+  /**
+   * DBG.cutoffs(seconds, level) — who gets cut off, and by what. A game on fast forward with a pretend voice that takes
+   * as long as a real one and keeps the game's own time, because that is what a real one is racing. `cuts` are lines
+   * stopped before the last word, and `midWord` the ones stopped in the middle of a sentence. There should be none.
+   */
+  DBG.cutoffs = async (seconds = 18, level = 0) => {
+    const G = window.GAME;
+    const synth = window.speechSynthesis;
+    const { setAdultLevel, adultSetting } = await import('../commentary/generator.js');
+    const had = adultSetting();
+    const was = [G.announcer.on(), performance.now.bind(performance)];
+    const real = was[1];
+    let now = real();
+    let queue = [];
+    let spoken = 0;
+    let first = 0;
+    const cuts = [];
+    let dead = null;
+    const long = (u) => (u.text.length * 66 / (u.rate || 1)) + 180;
+    synth.speak = (u) => {
+      queue.push({ u, left: long(u), all: long(u), begun: false });
+      if (dead) { dead.by = G.announcer.feed.text; dead.prio = G.announcer.feed.priority; dead = null; }
+    };
+    synth.cancel = () => {
+      if (queue.length) {
+        const whole = queue.reduce((n, q) => n + q.all, first);
+        dead = { at: `${G.state.game.phase} Q${G.state.game.quarter}`, said: G.state.lastFeed, midWord: queue[0].begun, heard: Math.round(100 * (1 - queue.reduce((n, q) => n + q.left, 0) / whole)), missed: Math.round(queue.reduce((n, q) => n + q.left, 0)) };
+        cuts.push(dead);
+      }
+      queue = [];
+      first = 0;
+    };
+    performance.now = () => now;
+    G.loop.stop();
+    G.audio.setMuted(true);
+    G.announcer.set(true);
+    setAdultLevel(level);
+    G.startGame('solo', 0);
+    G.state.screen = 'game';
+    DBG.autopilot(true);
+    const tick = (dt) => {
+      now += dt * 1000;
+      const q = queue[0];
+      if (!q) return;
+      if (!q.begun) { q.begun = true; q.u.onstart?.(); }
+      q.left -= dt * 1000;
+      if (q.left > 0) return;
+      queue.shift();
+      first = queue.length ? first + q.all : 0;
+      if (!queue.length) spoken++;
+      q.u.onend?.();
+    };
+    const until = real() + seconds * 1000;
+    const g = G.state.game;
+    let time = 0;
+    try {
+      while (real() < until && g.phase !== 'final') {
+        DBG.fast(1 / 60);
+        G.announcer.tick(1 / 60);
+        tick(1 / 60);
+        time += 1 / 60;
+        if (queue.length) G.state.lastFeed = G.announcer.feed.text;
+      }
+    } finally {
+      delete synth.speak;
+      delete synth.cancel;
+      delete performance.now;
+      G.announcer.set(false);
+      G.announcer.set(was[0]);
+      setAdultLevel(had);
+    }
+    return { finished: g.phase === 'final', minutes: +(time / 60).toFixed(1), spoken, cuts };
+  };
+
   /** DBG.repeats(games, level, crew) — several games straight, and every caption heard twice. */
   DBG.repeats = async (games = 3, level = 0, crew = null, seconds = 12) => {
     const heard = new Map();

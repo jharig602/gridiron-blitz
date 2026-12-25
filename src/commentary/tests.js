@@ -8,6 +8,7 @@ import { situation, createMemory, playerMem } from './memory.js';
 import { callbackSuits, planPostPlay } from './planner.js';
 import { COMMENTARY } from '../tuning.js';
 import { feed, sample, setCrude, seatCrew } from '../game/announcer.js';
+import { createHeat } from '../game/fire.js';
 import { CALLS, FLOW } from '../data/calls.js';
 import { CREWS, onAir } from '../data/crews.js';
 import { fillSlots, segmentsOf, spread, spice } from '../data/phrasebook.js';
@@ -719,6 +720,56 @@ export function runCommentaryTests() {
     check('19. a second fumble is', callbackSuits(was('fumble'), { ...run, result: 'fumble', fumbler: man }, mem));
     check('19. another contested catch is', callbackSuits(was('contested'), { playType: 'pass', receiver: man, result: 'gain', yards: 9, contested: true }, mem));
     check('19. and not if somebody else has his shirt now', !callbackSuits(was('contested', { name: 'Brown' }), { playType: 'pass', receiver: man, result: 'gain', yards: 9, contested: true }, mem));
+  }
+
+  // 21. FIRE BELONGS TO THE MAN, not to the body he is standing in.
+  {
+    const heat = createHeat();
+    const body = (team, last) => ({ team, roster: { id: last }, name: { last }, num: 1, fireStreak: 0, onFire: false, fireUnit: null, fireT: 0, embers: [] });
+    const be = (e, team, last) => { heat.leave(e); e.team = team; e.roster = { id: last }; e.name = { last }; heat.enter(e); };
+    const e = body(0, 'Back');
+    Object.assign(e, { fireStreak: 3, onFire: true, fireUnit: 'offense', fireT: 2 });
+    be(e, 0, 'Kicker');
+    check('21. the kicker does not catch fire from the back whose place he takes', !e.onFire && !e.fireStreak);
+    be(e, 1, 'Back');
+    check('21. nor does the other team\'s man', !e.onFire);
+    heat.douse(0, 'defense', [e]);
+    heat.douse(1, 'offense', [e]);
+    be(e, 0, 'Back');
+    check('21. and he is still burning when he gets back', e.onFire && e.fireUnit === 'offense');
+    be(e, 1, 'Other');
+    heat.douse(0, 'offense', [e]);
+    be(e, 0, 'Back');
+    check('21. until his own offense gives it up', !e.onFire && e.fireStreak === 0);
+    e.fireStreak = 2;
+    heat.douse(0, 'offense', [e]);
+    be(e, 0, 'Kicker');
+    be(e, 0, 'Back');
+    check('21. which costs a man who is only warm nothing', e.fireStreak === 2);
+  }
+
+  // 20. MANNERS. Nobody is cut off, and what matters is still said. The microphone is driven by hand here.
+  {
+    const A = window.GAME.announcer;
+    const was = A.on();
+    A.set(false);
+    const ctx = (P) => ({ tags: new Set(['run']), slots: { ...FACTS, P }, rand: () => 0.99 });
+    const run = (s) => { const out = []; for (let t = 0; t < s; t += 0.05) { A.tick(0.05); if (A.feed.text && out[out.length - 1] !== A.feed.text) out.push(A.feed.text); } return out; };
+    const fresh = () => { A.stop(); A.tick(60); };
+    fresh();
+    A.say('kickoff', ctx('Alba'));
+    const talking = A.feed.text;
+    A.say('touchdown', ctx('Zed'));
+    check('20. a touchdown waits for him to finish his sentence', talking && A.feed.text === talking, A.feed.text);
+    check('20. and is said the moment he has', run(6).some((l) => /zed/i.test(l)), '');
+    fresh();
+    A.say('kickoff', ctx('Alba'));
+    A.say('intercept', ctx('Zed'));
+    A.say('onFire', ctx('Bo'));
+    const heard = run(8);
+    check('20. a man on fire does not bump an interception', heard.length === 2 && !/\bbo\b|fire/i.test(heard[1]), heard.join(' / '));
+    fresh();
+    A.set(was);
   }
 
   const passed = results.filter((r) => r.pass).length;

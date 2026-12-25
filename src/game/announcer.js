@@ -8,8 +8,9 @@
  * voices it has a server for.
  *
  * What makes it a booth and not two announcers taking turns:
- *   1. PRIORITY. A touchdown cuts across anything; a tackle waits for the man to finish; and a line
- *      that has waited too long is dropped, because describing the past is worse than silence.
+ *   1. PRIORITY, AND MANNERS. Nobody is ever cut off in the middle of a sentence. A touchdown gets the
+ *      microphone at the end of this sentence, a tackle at the end of this line; and a line that has
+ *      waited too long is dropped, because describing the past is worse than silence.
  *   2. AN EXCHANGE IS A CHAIN. The answer starts when the line before it is really over, and the
  *      snap of the ball ends any conversation at the end of the sentence.
  *   3. THE SECOND CHAIR ONLY ANSWERS WHAT IS WORTH ANSWERING.
@@ -21,7 +22,7 @@ import { COMMENTARY } from '../tuning.js';
 import { CALLS, FLOW } from '../data/calls.js';
 import { onAir, crewById } from '../data/crews.js';
 import { choose, commit, fillSlots, markSaid, lastSaidAt, resetPhrases } from '../data/phrasebook.js';
-import { natural, perform, hush, holdFor, isSpeaking, createTrust, PHONE } from './speech.js';
+import { natural, perform, hush, holdFor, isSpeaking, endSentence, createTrust, PHONE } from './speech.js';
 
 const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
 
@@ -77,6 +78,10 @@ export const stats = {
    * over" — and those have opposite fixes.
    */
   attempts: Object.create(null),
+  /** Seconds each big call stood waiting for somebody to finish his sentence. */
+  waits: [],
+  /** Big calls that never got said, because something bigger happened first. */
+  lost: [],
 };
 export function resetStats() {
   stats.calls = 0;
@@ -84,6 +89,8 @@ export function resetStats() {
   stats.suppressed = 0;
   stats.byKey = Object.create(null);
   stats.attempts = Object.create(null);
+  stats.waits = [];
+  stats.lost = [];
 }
 /** Bumped on every new call; invalidates any follow-up still waiting to be delivered. */
 let gen = 0;
@@ -117,7 +124,7 @@ const PRIORITY = {
   fgMiss: 4,
   fgBlocked: 5,
   doink: 5,
-  jinx: 5,                 // over anybody's chatter: a jinx nobody heard is only a hard kick
+  jinx: 5,                 // ahead of anybody's chatter: a jinx nobody heard is only a hard kick
   jinxed: 6,
   jinxBeat: 6,
   patGood: 2,
@@ -384,10 +391,17 @@ export function tickAnnouncer(dt) {
   if (feed.t > 0) feed.t -= dt;
   // The estimate is only an estimate. While he is still talking, the line is still his.
   if (holdFor(dt) && feed.text) feed.t = Math.max(feed.t, 0.3);
-  if (held && feed.t <= 0) {
+  // A big call has an answer coming, and that is half the fun of it. Smaller news can wait for it.
+  const owed = chain && feed.priority >= COMMENTARY.CUT_IN && held && held.prio <= feed.priority;
+  if (held && feed.t <= 0 && !owed) {
     const h = held;
     held = null;
-    if (h.until > clock) deliver(h.line, h.seat, h.prio, h.answer);
+    if (h.until > clock) {
+      if (h.big) stats.waits.push(clock - h.since);
+      deliver(h.line, h.seat, h.prio, h.answer);
+    } else if (h.big) stats.lost.push(h.line);
+    if (stats.waits.length > 200) stats.waits.shift();
+    if (stats.lost.length > 50) stats.lost.shift();
   } else if (chain && feed.t <= 0 && !isSpeaking()) {
     // The other chair, straight off the back of it.
     lastAny = clock;
@@ -468,7 +482,7 @@ export function announce(key, ctx = {}) {
 
   said(line);
   if (answer) said(answer);
-  take(line.text, seat, prio, answer ? [[BOOTH.color, answer.text]] : null, prio >= COMMENTARY.CUT_IN);
+  take(line.text, seat, prio, answer ? [[BOOTH.color, answer.text]] : null, 'live', key);
   return line.text;
 }
 
@@ -486,10 +500,10 @@ export function announce(key, ctx = {}) {
  * those lines. They are deliberately a separate tier with two rules that keep them from wrecking
  * the calls that matter:
  *
- *   1. A flow line NEVER blocks an event line. It does not touch the global gap, and it goes out
- *      at a priority below everything, so a catch, a hit or a pick cuts straight across it.
- *   2. A flow line never talks over an event line. If anything real is still being said, the
- *      flow line is simply skipped — the play has moved on, and so should he.
+ *   1. A flow line does not touch the global gap, and it goes out at a priority below everything, so
+ *      a catch, a hit or a pick is always next.
+ *   2. A flow line never talks over anything, another flow line included. It is simply skipped — the
+ *      play has moved on, and so should he.
  *
  * Short on purpose: a play is two or three seconds, and a line that takes two seconds to say is
  * describing the past by the time it is finished.
@@ -506,8 +520,8 @@ export function narrate(key, ctx = {}) {
   const pool = FLOW[key];
   if (!pool) return null;
   stats.attempts[`flow:${key}`] = (stats.attempts[`flow:${key}`] || 0) + 1;
-  // Never over something real.
-  if (feed.t > 0 && !feed.flow) return (stats.suppressed++, null);
+  // Never over anybody, himself included: "past the 40, past the..." is a man falling down stairs.
+  if (feed.t > 0 || held || isSpeaking()) return (stats.suppressed++, null);
   if (clock - lastFlow < FLOW_GAP) return (stats.suppressed++, null);
   const slots = slotsFor(ctx, BOOTH.pbp);
   const picked = choose(pool.lines, pool.salty, slots, ctx.tags, crude, () => roll(ctx));
@@ -517,7 +531,7 @@ export function narrate(key, ctx = {}) {
   lastFlow = clock;
   stats.calls++;
   stats.byKey[`flow:${key}`] = (stats.byKey[`flow:${key}`] || 0) + 1;
-  // Below every real priority, so any event cuts straight across it — and NOT through lastAny, so
+  // Below every real priority, so any event is next after it — and NOT through lastAny, so
   // it never holds an event back under the global gap.
   deliver(line, BOOTH.pbp, -1, null);
   feed.flow = true;
@@ -549,7 +563,7 @@ export function speakLines(leadText, answerText, priority = 5, key = 'brain') {
   if (answerText) stats.answers++;
 
   const seat = leadText ? BOOTH.pbp : BOOTH.color;
-  take(leadText || answerText, seat, priority, leadText && answerText ? [[BOOTH.color, answerText]] : null, key === 'halftime');
+  take(leadText || answerText, seat, priority, leadText && answerText ? [[BOOTH.color, answerText]] : null, key === 'halftime' ? 'now' : '');
   return true;
 }
 
@@ -571,7 +585,7 @@ export function resumeTalk() {
   const back = p.asked ? ASKED : BACK[who === BOOTH.pbp ? 'pbp' : 'color'];
   lastAny = clock;
   keeps = true;
-  take(back[Math.floor(Math.random() * back.length)] + text, who, 0, rest.length ? rest : null, false);
+  take(back[Math.floor(Math.random() * back.length)] + text, who, 0, rest.length ? rest : null);
   return true;
 }
 
@@ -592,7 +606,7 @@ export function converse(lines) {
   stats.byKey.chat = (stats.byKey.chat || 0) + 1;
   keeps = !!lines.keeps;
   const [first, ...rest] = lines.map((l) => [BOOTH[l.seat], l.text]);
-  take(first[1], first[0], 0, rest.length ? rest : null, false);
+  take(first[1], first[0], 0, rest.length ? rest : null);
   return true;
 }
 
@@ -617,12 +631,20 @@ let held = null;
 let chain = null;
 
 /**
- * Take the microphone, or wait for it. Only something huge happening on the field cuts a man off;
- * anything else gets the next breath, and is dropped if the moment has gone by then.
+ * Take the microphone, or wait for it. Something huge on the field gets it at the end of the sentence, anything else
+ * when he is done, and is dropped if the moment has gone by then. Nobody gets it before the end of a big call.
+ * `how` is 'live' for a call of something that just happened, and 'now' for the halftime desk, which runs its own clock.
  */
-function take(line, seat, prio, answer, urgent) {
-  if (feed.t > 0 && !(urgent && prio > feed.priority)) {
-    if (!held || prio >= held.prio) held = { line, seat, prio, answer, until: clock + COMMENTARY.HOLD_LINE };
+const NEWS = new Set(['intercept', 'recover', 'safety', 'touchdown', 'pickSix', 'scoopSix', 'overtime', 'overtimeWin']);
+function take(line, seat, prio, answer, how = '', key = '') {
+  if (feed.t > 0 && !(how === 'now' && prio > feed.priority)) {
+    const big = how === 'live' && prio >= COMMENTARY.CUT_IN;
+    // Something that happened beats something somebody thinks, however strongly he thinks it.
+    // And who has the ball now beats how hard somebody got hit, until somebody scores with it.
+    const wins = !held || (NEWS.has(held.key) && !NEWS.has(key) ? false : big === held.big ? prio >= held.prio : big);
+    if (held?.big && wins) stats.lost.push(held.line);
+    if (wins) held = { line, seat, prio, answer, big, key, since: clock, until: clock + (big ? COMMENTARY.HOLD_BIG : COMMENTARY.HOLD_LINE) };
+    if (big && feed.priority < COMMENTARY.CUT_IN) endSentence();
     return;
   }
   deliver(line, seat, prio, answer);

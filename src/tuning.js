@@ -512,7 +512,7 @@ export const RULES = {
   CPU_KNEEL_CLOCK: 22,
   CPU_SPIKE_CLOCK: 12,
   CALL_ARM: 0.22,         // seconds the play grid ignores buttons as it opens
-  DEAD_BALL_TIME: 1.7,    // how long the whistle lingers: long enough to see what happened and who is lying down
+  DEAD_BALL_TIME: 2.0,    // how long the whistle lingers: long enough to see what happened and who is lying down
   DEAD_CLOCK: 1.0,        // and how much of that the game clock runs for
   SCORE_TIME: 2.6,        // and after a score, before the extra point
   LATE_HIT_WINDOW: 0.9,   // hits stay legal this long after the whistle
@@ -774,12 +774,14 @@ export const SIM = {
 };
 
 // ---------------------------------------------------------------------------
-// ON FIRE. Three consecutive big plays by the same player lights him up until the
-// possession ends or the opponent scores. Per the design pillars this is meant to be
+// ON FIRE. Three consecutive big plays by the same player lights him up until his
+// own side of the ball lets him down: see game/fire.js. Per the design pillars this is meant to be
 // absurd and very visible — a boost you can see coming from across the field.
 // ---------------------------------------------------------------------------
 export const FIRE = {
-  STREAK: 3,            // qualifying plays needed (TD, big hit, sack, INT)
+  STREAK: 3,            // qualifying plays needed (TD, long gain, big hit, sack, INT)
+  GAIN: 15,             // yards that make a gain a long one
+  SCORES: 1,            // times his offense may score with him burning before he is burned out
   SPEED: 1.18,          // transient speed multiplier while lit
   ACCEL: 1.25,
   HIT_MULT: 1.5,        // knockback he delivers
@@ -863,10 +865,16 @@ export const COMMENTARY = {
   SALT_DEFAULT: 8,
   /** On bar night the booth reaches 10 when this much of the game has gone. */
   BAR_FULL: 0.88,
-  /** A live call this big cuts a man off mid-sentence. Anything smaller waits for him. */
+  /** A live call this big gets the microphone at the end of the SENTENCE; anything smaller, at the end of the line. */
   CUT_IN: 5,
-  /** Seconds a waiting line stays worth saying. */
+  /** Seconds a waiting line stays worth saying, and a big one. */
   HOLD_LINE: 3,
+  HOLD_BIG: 7,
+  /** Longest the snap waits for the booth to finish its sentence, and the extra point for the touchdown call. */
+  SNAP_WAIT: 1.8,
+  SCORE_WAIT: 3,
+  /** This close to the goal line nobody starts a remark: he is about to have something to say. Yards. */
+  FLOW_HUSH: 8,
   /** How much harder a crew leans on its own lines than on the ones everybody shares. */
   CREW_LEAN: 2.2,
   /** Between plays: seconds of quiet before somebody makes conversation, how often they do, and the wait before the next. */

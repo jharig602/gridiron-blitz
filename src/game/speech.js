@@ -100,7 +100,7 @@ const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 // -------------------------------------------------------------------------------------------------
 
 const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
-const live = { on: false, began: 0, word: 0, words: 0, ticks: 0, limit: 0, gen: 0 };
+const live = { on: false, began: 0, word: 0, words: 0, ticks: 0, limit: 0, gen: 0, early: false };
 
 /**
  * How far to trust voices that come from a server. One slow line is nothing: it stays a caption and the
@@ -157,6 +157,9 @@ export function holdFor(dt) {
   return live.ticks < real * 1.6 + 0.4;
 }
 
+/** Somebody has news. The man talking gets to the end of his sentence, and that is the end of his turn. */
+export function endSentence() { if (live.on) live.early = true; }
+
 export function hush() {
   live.gen++;
   live.on = false;
@@ -193,7 +196,8 @@ export function perform(line, seat, energy, onDone, onStall, onHeard) {
     if (onStall && seat.voice?.localService === false) setTimeout(stalled, TRUST.WAIT);
     const done = () => {
       if (fired || gen !== live.gen) return;
-      if (--left > 0) return;
+      if (--left > 0 && !live.early) return;
+      if (left > 0) { live.gen++; try { synth.cancel(); } catch { /* fine */ } }
       fired = true;
       live.on = false;
       onDone?.();
@@ -208,7 +212,13 @@ export function perform(line, seat, energy, onDone, onStall, onHeard) {
       u.pitch = d.pitch;
       u.volume = d.volume;
       u.onstart = () => { if (!started) { started = true; onHeard?.(); } if (gen === live.gen) live.word = performance.now(); };
-      u.onboundary = () => { if (gen === live.gen) { live.word = performance.now(); live.words++; } };
+      u.onboundary = (e) => {
+        if (gen !== live.gen) return;
+        live.word = performance.now();
+        live.words++;
+        // A line that went over whole can still stop between two sentences: as the first word of the next one comes up.
+        if (live.early && parts.length === 1 && e.charIndex > 0 && /[.!?]["']?\s+$/.test(text.slice(0, e.charIndex))) { left = 2; done(); }
+      };
       u.onend = done;
       u.onerror = (e) => {
         // Cut off by somebody, us included. That is not the voice failing.
@@ -220,7 +230,7 @@ export function perform(line, seat, energy, onDone, onStall, onHeard) {
     const mine = live.keep;
     const go = () => { if (gen === live.gen) for (const u of mine) synth.speak(u); };
     if (PHONE && busy) setTimeout(go, 80); else go();
-    Object.assign(live, { on: true, began: performance.now(), word: performance.now(), words: 0, ticks: 0, limit: 2.5 + line.length * 0.105 });
+    Object.assign(live, { on: true, began: performance.now(), word: performance.now(), words: 0, ticks: 0, limit: 2.5 + line.length * 0.105, early: false });
     return true;
   } catch {
     live.on = false;

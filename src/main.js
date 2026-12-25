@@ -20,7 +20,8 @@ import {
 } from './core/draw.js';
 import * as audio from './core/audio.js';
 import { createCrowd, react, stepCrowd } from './game/crowd.js';
-import { makePlayer, beginStep, syncDraw, resetPlayer, clearFire } from './game/entities.js';
+import { createHeat } from './game/fire.js';
+import { makePlayer, beginStep, syncDraw, resetPlayer } from './game/entities.js';
 import { updatePlayer } from './game/physics.js';
 import { sky, setSky, stepSky, forecast, forecastFor, skyWords, windiness, LAST_WEEK, FAIR } from './game/weather.js';
 import { day, startDay, stepDay, slotFor, isDark, KICKOFFS } from './game/daylight.js';
@@ -1066,6 +1067,7 @@ function startGame(mode = 'solo', side = 0) {
   setScreen('game');
   state.postgame = null;
   Object.assign(state, { whistled: false, prizes: null, brokeRecord: false, goalsHit: new Set(), toasts: [], goalsPaid: null, kicks: [[], []], kickYear: [null, null] });
+  heat.reset(state.entities);
   Object.assign(state.game, createGame(0));
   state.humanTeam = side;
   state.seatMode = mode;
@@ -1269,6 +1271,7 @@ function buildTeams() {
  * chart entry that would ever produce him.
  */
 function paint(e, team, unit, slot, who) {
+  if (unit != null) heat.leave(e);
   e.team = team;
   // Home colours or road whites — see data/teams.js kitFor.
   const kit = kitFor(team, TEAMS[0], TEAMS[1]);
@@ -1302,6 +1305,7 @@ function paint(e, team, unit, slot, who) {
   e.mass = massOf(p);
   // Mutators ride on the entity so core/ never has to know settings exist.
   e.headScale = headScale();
+  heat.enter(e);
   if (everyoneOnFire()) e.onFire = true;
   applyRatings(e);
 
@@ -1631,7 +1635,6 @@ function beginOvertime() {
   g.phase = 'overtime';
   g.phaseT = 0;
   killBall(state.ball);
-  douseAll('possession');
   setTouchLayout('presnap');
   state.bannerT = 0;
   audio.whistle(true);
@@ -2071,7 +2074,8 @@ function update(dt) {
     case 'score':
       updateLive(dt, true);
       // A touchdown goes to the extra point; a safety just kicks off.
-      if (g.phaseT > RULES.SCORE_TIME) {
+      // And not before the man has finished shouting about it.
+      if (g.phaseT > RULES.SCORE_TIME && (boothQuiet() || g.phaseT > RULES.SCORE_TIME + COMMENTARY.SCORE_WAIT)) {
         // In overtime a touchdown can be the whole game, and then nobody lines up for the extra point.
         const ahead = g.score[g.possession] > g.score[1 - g.possession];
         if (g.lastResult === 'touchdown' && ahead && overtimeSettled(1 - g.possession)) break;
@@ -2247,6 +2251,8 @@ function snapFromCalls() {
   if (g.playCall?.kind === 'fg') return startFieldGoal();
 
   setupPlay();
+  // The story stops here, at the end of this line. The walk to the line is for finishing it.
+  wrapUp();
   setTheScene();
   g.phase = 'presnap';
   g.phaseT = 0;
@@ -2280,7 +2286,10 @@ function updatePresnap(dt) {
   if (allSet) g.setT = (g.setT || 0) + dt;
   else g.setT = 0;
 
-  const ready = g.setT >= PLAYAI.LINEUP_SET_BEAT || g.phaseT > PLAYAI.LINEUP_MAX;
+  const set = g.setT >= PLAYAI.LINEUP_SET_BEAT || g.phaseT > PLAYAI.LINEUP_MAX;
+  // Let the man finish his sentence, within reason. The snap button does not wait for anybody.
+  g.setAt = set ? g.setAt ?? g.phaseT : null;
+  const ready = set && (boothQuiet() || g.phaseT - g.setAt > COMMENTARY.SNAP_WAIT);
   if (ready || callers.some((p) => p.startPressed || p.aPressed)) {
     for (const p of callers) { p.startPressed = false; p.aPressed = false; }
     snap();
@@ -2916,6 +2925,8 @@ function narratePlay() {
   if (!f || ball.state !== 'carried' || !ball.carrier) return;
   const c = ball.carrier;
   const C = COMMENTARY;
+  // Any second now there will be something worth saying, and he should not be in the middle of something else.
+  if (c.y > 100 - C.FLOW_HUSH) return;
 
   // The quarterback in the pocket: pressure first, because it is the more urgent thing to say.
   if (c.role === 'QB' && c.y < g.losY) {
@@ -3208,8 +3219,10 @@ function handleHitEvent(ev) {
 // On fire
 // ---------------------------------------------------------------------------------------------
 
+const heat = createHeat();
+
 /**
- * Credit a qualifying big play — a touchdown, a big hit, a sack, or an interception. Three in a
+ * Credit a qualifying big play — a touchdown, a long gain, a big hit, a sack, or an interception. Three in a
  * row by the same player and he goes up.
  */
 function creditBigPlay(e, kind) {
@@ -3218,6 +3231,7 @@ function creditBigPlay(e, kind) {
   if (e.onFire || e.fireStreak < perkStreak(e.team, FIRE.STREAK)) return;
 
   e.onFire = true;
+  e.fireUnit = state.offense.includes(e) ? 'offense' : 'defense';
   e.fireT = 0;
   const mine = e === state.player;
   say(mine ? 'YOU ARE ON FIRE!' : `#${e.num} IS ON FIRE!`, 2.2);
@@ -3243,18 +3257,21 @@ function nearestOpponent(e) {
   return best;
 }
 
-/** Douse everyone. A change of possession or a score by the other team ends every fire. */
-function douseAll(reason) {
-  let any = null;
-  for (const e of state.entities) {
-    if (e.onFire) any = e;
-    clearFire(e);
-  }
-  if (any) {
-    say(reason === 'score' ? 'FIRE IS OUT' : 'FIRE IS OUT', 1.0);
-    call('fireOut', any);
-    audio.blip(180, 0.16, 0.14);
-  }
+/** A long run or catch that did not go all the way is a big play too. */
+function bigGain(c) {
+  const g = state.game;
+  if (c.team === g.possession && !g.isKickoff && c.y - g.losY >= FIRE.GAIN) creditBigPlay(c, 'gain');
+}
+
+/** One side of the ball gave it up, or gave up points, and its fires go out. See game/fire.js. */
+function douse(team, unit) {
+  const any = heat.douse(team, unit, state.entities);
+  if (!any) return;
+  audio.blip(180, 0.16, 0.14);
+  // A score is news enough by itself.
+  if (unit === 'defense') return;
+  say('FIRE IS OUT', 1.0);
+  if (any.name) call('fireOut', any);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -3280,6 +3297,7 @@ function checkPlayEnd() {
       call(scoop ? 'scoopSix' : 'pickSix', c);
       brain.observeScore(c.team, RULES.TD_POINTS, 'td');
       state.tape.mark('sixed', { score: brain.mem.scores.length - 1, by: nameOf(c) });
+      douse(g.possession, 'offense');
       turnover(g, 0, c.x);
       scoreTouchdown(g);
       closeOutPlay(0);
@@ -3328,6 +3346,7 @@ function checkPlayEnd() {
           // The ordinary tackle. Nearly every play ends here, so without a call the booth is
           // silent for most of the game and only wakes up for scores.
           call('tackle', c, { by: tacklerOf(c) });
+          bigGain(c);
         }
         endPlay('tackle', c.y, c.x);
       }
@@ -3335,7 +3354,7 @@ function checkPlayEnd() {
     }
     // Out of bounds.
     if (c.x < 0.2 || c.x > FIELD.WIDTH - 0.2) {
-      if (c.team === g.possession && c.y > g.losY) call('sideline', c);
+      if (c.team === g.possession && c.y > g.losY) { call('sideline', c); bigGain(c); }
       endPlay('oob', c.y, c.x);
       return;
     }
@@ -3362,6 +3381,7 @@ function checkPlayEnd() {
 function safety() {
   const g = state.game;
   g.lastResult = 'safety';
+  douse(g.possession, 'offense');
   g.clockStopped = true;
   say('SAFETY!', 2.0);
   call('safety', state.ball.carrier, { t: 1 - g.possession });
@@ -3378,7 +3398,10 @@ function touchdown() {
   const g = state.game;
   g.lastResult = 'touchdown';
   const scorer = state.ball.carrier;
+  // Before he is given credit for it, so a man this one lights up has it all still to come.
+  if (!g.isKickoff) heat.scored(g.possession, state.entities);
   if (scorer) creditBigPlay(scorer, 'td');
+  if (!g.isKickoff) douse(1 - g.possession, 'defense');
   brain.observeRun(scorer);
   brain.observeScore(g.possession, RULES.TD_POINTS, 'td');
   state.tape.mark('td', { score: brain.mem.scores.length - 1, by: nameOf(scorer) });
@@ -3452,7 +3475,7 @@ function startPunt() {
     turnover(g, Math.max(g.losY + 1, landing - back), g.ballX);
     if (back >= 12) say(`${back}-YARD RETURN!`, 1.5);
   }
-  douseAll('possession');
+  douse(1 - g.possession, 'offense');
   g.lastResult = 'punt';
   beginPlayCall();
 }
@@ -3548,6 +3571,7 @@ function jinx(pk) {
   const t = pk.team;
   state.kickYear[t] ??= state.careerGame && season.active() ? season.kicksOf(matchup[t])
     : madeUpSeason(matchup[t], 5 + Math.floor(rand() * 9), Math.floor(rand() * 1e6));
+  wrapUp();
   const claim = claimFor(state.kickYear[t], state.kicks[t], pk.plan.distance, rand);
   if (!claim || !call('jinx', pk.kicker, { t, claim })) return;
   pk.jinx = claim;
@@ -3870,6 +3894,7 @@ function announceKick(pk) {
   const v = pk.verdict;
   if (isFg) state.kicks[pk.team].push(Math.round(pk.plan.distance) * (v.result ? 1 : -1));
   if (v.result) {
+    if (isFg) { heat.scored(pk.team, state.entities); douse(1 - pk.team, 'defense'); }
     g.score[pk.team] += isFg ? RULES.FG_POINTS : RULES.PAT_POINTS;
     if (isFg) brain.observeScore(pk.team, RULES.FG_POINTS, 'fg');
     else brain.observeExtraPoint(pk.team, RULES.PAT_POINTS);
@@ -3895,7 +3920,7 @@ function finishKick(pk) {
   if (pk.kind === 'fg' && !pk.verdict?.result) {
     const g = state.game;
     turnover(g, pk.losY, g.ballX);
-    douseAll('possession');
+    douse(pk.team, 'offense');
     beginPlayCall();
     return;
   }
@@ -3920,8 +3945,6 @@ function startKickoff(kickingTeam) {
   const g = state.game;
   if (resolveQuarterBoundary() || overtimeSettled(1 - kickingTeam)) return;
   overtimeMove(g, 1 - kickingTeam);
-  // A change of possession puts every fire out — see the design pillars.
-  douseAll('possession');
   const receiving = 1 - kickingTeam;
   call('kickoff', null, { t: receiving });
   newDrive(g, receiving, RULES.KICKOFF_CATCH_Y);
@@ -4140,7 +4163,7 @@ function advanceAfterPlay() {
 
   if (pe.reason === 'intercept' || g.pendingTurnover) {
     g.pendingTurnover = false;
-    douseAll('possession');
+    douse(g.possession, 'offense');
     turnover(g, endY, pe.endX ?? g.ballX);
     say('TURNOVER', 1.4);
     closeOutPlay(endY);
@@ -4173,7 +4196,7 @@ function advanceAfterPlay() {
     // The tackle that stopped them usually said so already.
     if (!state.told.has('tackle')) call('turnoverOnDowns', null, { t: g.possession, spotFor: 1 - g.possession, y: g.losY });
     brain.observeTurnoverOnDowns(g.possession);
-    douseAll('possession');
+    douse(g.possession, 'offense');
     turnover(g, g.losY, g.ballX);
   }
   closeOutPlay(endY);
@@ -4923,7 +4946,7 @@ state.setup = setupPlay;
 window.GAME = {
   state, loop, audio, SIM, pad, canvas,
   snap, confirmPlay, beginPlayCall, setupPlay, startPat, startFieldGoal, startPunt,
-  creditBigPlay, douseAll, startKickoff,
+  creditBigPlay, douse, startKickoff,
   pollInput, applyTouch,
   // Career entry points, exposed so a whole league fixture can be measured headlessly. The
   // season's own facts have their own suite; what needs driving through the REAL path is the

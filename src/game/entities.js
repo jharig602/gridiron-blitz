@@ -118,6 +118,8 @@ export function makePlayer(opts = {}) {
     /** Consecutive qualifying big plays. At FIRE.STREAK he lights up. */
     fireStreak: 0,
     onFire: false,
+    /** Which side of the ball he caught it on: 'offense' or 'defense'. See game/fire.js. */
+    fireUnit: null,
     /** Cosmetic only: flame flicker phase and trailing embers. */
     fireT: 0,
     embers: [],
@@ -188,16 +190,17 @@ export function resetPlayer(e, x, y) {
 }
 
 /**
- * Douse a player. Called on a change of possession and when the opponent scores.
+ * Douse a player. When that happens is game/fire.js's business.
  *
  * A player who WAS lit has had his run, so his streak resets. A player who was merely part-way
- * there keeps his progress: the design says fire ENDS on a change of possession, not that your
- * hot streak is wiped every time your own offense takes the field. Resetting both made the
+ * there keeps his progress: a fire can END, but that does not wipe the hot streak of a man who
+ * never had one. Resetting both made the
  * streak unreachable — possessions run about three plays and big hits are spread across
  * fourteen players, so nobody ever banked three.
  */
 export function clearFire(e) {
   if (e.onFire) e.fireStreak = 0;
   e.onFire = false;
+  e.fireUnit = null;
   e.embers.length = 0;
 }
