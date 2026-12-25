@@ -1,3 +1,4 @@
+import { JINX_CALLS } from './jinxtalk.js';
 import { MORE, MORE_FLOW } from './morecalls.js';
 import { MANY, MANY_FLOW } from './manycalls.js';
 import { WEATHER_CALLS, DAY_CALLS, SKY_CALLS } from './weathertalk.js';
@@ -496,7 +497,7 @@ export const FLOW = {
 // The second volume goes into the same pools.
 const sayOf = (v) => (v.when ? v.say : v);
 const flat = (say) => Array.isArray(say) && say.every((x) => typeof x === 'string');
-Object.assign(CALLS, DAY_CALLS, SKY_CALLS);
+Object.assign(CALLS, DAY_CALLS, SKY_CALLS, JINX_CALLS);
 for (const [book, more] of [[CALLS, MORE], [FLOW, MORE_FLOW], [CALLS, MANY], [FLOW, MANY_FLOW], [CALLS, WEATHER_CALLS], [CALLS, CROWD_CALLS]]) {
   for (const [key, columns] of Object.entries(more)) {
     for (const [column, lines] of Object.entries(columns)) {

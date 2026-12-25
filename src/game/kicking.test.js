@@ -2,7 +2,7 @@ import { KICK, STADIUM } from '../tuning.js';
 import { TEAMS } from '../data/teams.js';
 import { kickerFor } from '../data/kickers.js';
 import {
-  GOAL_X, GOAL_Y, rangeOf, planKick, simulateKick, judgeCrossing, swayAt, windDrift, cpuKick,
+  GOAL_X, GOAL_Y, rangeOf, planKick, simulateKick, judgeCrossing, swayAt, windDrift, cpuKick, claimFor, jinxed,
 } from './kicking.js';
 
 /**
@@ -114,6 +114,30 @@ export function runKickTest() {
   const r52 = rate(52);
   ok('the CPU makes nearly every extra point', r20 > 0.9, `${(r20 * 100).toFixed(0)}%`);
   ok('...and misses a real share from 52', r52 > 0.4 && r52 < 0.85, `${(r52 * 100).toFixed(0)}%`);
+
+  // --- the jinx ------------------------------------------------------------------------------
+  const J = KICK.JINX;
+  const all = (season, today, d) => new Set(Array.from({ length: 60 }, () => { const c = claimFor(season, today, d, rnd); return c && `${c.tag}${c.tag === 'jUnder' ? c.x : c.tag === 'jToday' ? c.today : c.n}`; }));
+  const has = (s, ...k) => s.size === k.length && k.every((x) => s.has(x));
+  ok('nobody brags about a kicker who has done nothing', has(all([30, 41], [], 35), null) && has(all([], [], 35), null), '');
+  ok('perfect all year, and he hears about it', all([30, 41, 22, 51], [], 35).has('jPerfect4'), '');
+  ok('a miss from 52 leaves him spotless from under 50', has(all([30, 41, -52, 22, 47], [], 38), 'jUnder50'), [...all([30, 41, -52, 22, 47], [], 38)].join());
+  ok('...which is nothing to say before a 51-yarder', has(all([30, 41, -52, 22, 47], [], 51), null), '');
+  ok('a miss today ends it', has(all([30, 41, -52, 22, 47], [-33], 38), null), [...all([30, 41, -52, 22, 47], [-33], 38)].join());
+  ok('a long run of makes counts from the last miss', all([-30, 31, 32, 33, 34, 35], [], 54).has('jRow5'), '');
+  ok('and so does a good day', all([-30], [31, 32], 40).has('jToday2'), '');
+  const hexed = jinxed(p40);
+  ok('THE JINX: the target swings wider and the green is smaller', hexed.sway > p40.sway * 1.3 && hexed.band < p40.band * 0.8 && hexed.need === p40.need && hexed !== p40, '');
+  const [fine, cursed] = [1, J.CPU].map((nerve) => {
+    let made = 0;
+    for (const k of ks) for (let r = 0; r < 24; r++) {
+      const plan = nerve < 1 ? jinxed(planKick(k, GOAL_X, GOAL_Y - 45)) : planKick(k, GOAL_X, GOAL_Y - 45);
+      const c = cpuKick(plan, calm, Math.min(0.95, Math.max(0.15, (0.3 + ((k.kicking.accuracy - 50) / 100) * 0.9) * nerve)), rnd);
+      if (simulateKick(plan, c.aim, c.fill, calm, rnd).result) made++;
+    }
+    return made / ks.length / 24;
+  });
+  ok('...and the computer feels it from 45, without being sunk by it', fine - cursed > 0.08 && cursed > 0.4, `${(fine * 100).toFixed(0)}% and ${(cursed * 100).toFixed(0)}%`);
 
   const fails = results.filter((r) => !r.pass);
   const out = { pass: fails.length === 0, passed: results.length - fails.length, total: results.length, fails, results };

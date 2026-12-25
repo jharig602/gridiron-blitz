@@ -1,5 +1,7 @@
 import { BOOK, CLUB, SEASON } from '../tuning.js';
 import { GOALS, clubOf, factsOf, fileGoals, judge, mostValuable, paceOf, payOwner, sayGoal, train, trainCost, trainLeft, worth } from './club.js';
+import { threesIn } from '../data/kickers.js';
+import { fileKicks, seasonKicks } from './kicks.js';
 import { frontPage } from './paper.js';
 import { aroundTheLeague } from './around.js';
 import { hurt, injuryWeek, healAll } from './injuries.js';
@@ -662,6 +664,19 @@ function runClubChecks(ok) {
   }
   ok('sixteen weeks of papers with every blank filled in', !bad, bad.slice(0, 300));
   ok('and they do not keep printing the same one', heads.size >= 20, `${heads.size} headlines in 48 papers`);
+  // What the booth says about a kicker is read off this, so it has to agree with the scoreboard.
+  const made = (t) => seasonKicks(l, t).filter((k) => k > 0).length;
+  const scored = (t) => l.schedule.flat().filter((g) => g.home === t || g.away === t).reduce((n, g) => n + threesIn(g.home === t ? g.hs : g.as), 0);
+  ok('every field goal on the scoreboard is in the kicking record', TEAMS.every((_, t) => made(t) === scored(t)), '');
+  ok('and it is the same record every time', JSON.stringify(seasonKicks(l, 3)) === JSON.stringify(seasonKicks(l, 3)));
+  const tries = TEAMS.flatMap((_, t) => seasonKicks(l, t));
+  const rate = tries.filter((k) => k > 0).length / tries.length;
+  ok('kickers miss some, and not too many', rate > 0.72 && rate < 0.93 && tries.every((k) => Math.abs(k) >= 21 && Math.abs(k) <= 55), `${(rate * 100).toFixed(0)}% of ${tries.length}`);
+  l.week = 4;
+  fileKicks(l, 3, [44, -51]);
+  l.week = SEASON.WEEKS;
+  ok('a game somebody played is remembered as it was', seasonKicks(l, 3).join().includes('44,-51') && !seasonKicks(l, 4).join().includes('44,-51'));
+
   l.phase = PHASE.PLAYOFFS;
   l.playoffs = createPlayoffs(l);
   const winner = l.records.map((x) => x.w).indexOf(Math.max(...l.records.map((x) => x.w)));

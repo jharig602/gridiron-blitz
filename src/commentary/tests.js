@@ -106,7 +106,7 @@ function fakeSeason(over = {}) {
 const FACTS = {
   P: 'Rivers', D: 'Hayes', QB: 'Prescott', N: 21, T: 'Stampede', F: 'Riptide', G: 'six yards', GN: 'six', SPOT: 'the Riptide 34',
   DD: 'third and four', ND: 'fourth and four', TOGO: 'four', SC: '14 to 7', KD: '34 yards', YD: 40, MATE: 'Chip',
-  NTH: 'fourth catch', TOT: '61 yards', SIDE: 'up the middle', AIR: '38 yards', YAC: '12 yards', BT: 'three', DP: 'six plays', DY: '44 yards',
+  NTH: 'fourth catch', TOT: '61 yards', SIDE: 'up the middle', AIR: '38 yards', YAC: '12 yards', BT: 'three', DP: 'six plays', DY: '44 yards', JX: 50, JN: 'seven', JT: 'two',
 };
 
 /** Every variant of every call, the shared ones and each crew's own. */

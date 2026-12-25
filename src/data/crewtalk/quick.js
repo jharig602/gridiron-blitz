@@ -70,4 +70,13 @@ export default {
   golden: { lines: [any('Sun is dropping! Shadows, sixty yards long! Tick, tick, tick!')], answer: [any('Look at the shadow on that left tackle. It goes all the way to the parking lot.')] },
   sunset: { lines: [any('Sun! Down! Gone! Pretty! Moving on!')], answer: [any('It is a big, wide, beautiful thing, Dee. It reminds me of a right guard.')] },
   lampsOn: { lines: [any('Lights! Bank one! Bank two! Bank three! Go!')], answer: [any('Somebody had to run all that cable. Big fella, I bet.')] },
+  // Dee will say anything if there is a second to fill. Tank blames the line for nothing.
+  jinx: { lines: [
+    of('jUnder', '{P}! Under {JX}! This year! Zero misses! Zero!', 'Fast fact! Inside {JX}, {P} never misses! Never!'),
+    of('jRow', '{JN} straight! {P}! {JN}! Do not blink!', 'Streak alert! {P}! {JN} in a row!'),
+    of('jPerfect', '{P}! {JN} for {JN}! Perfect! All year!'),
+    of('jToday', '{JT} for {JT} today! {P}! Bang, bang!'),
+  ], answer: [any('Dee. Slow down. And then stop. Stop saying things.', 'Eleven men are blocking their hearts out, and you go and do THAT.', 'You can take a second, Dee. You could have taken THAT second.', 'The whole line just turned around and looked up here.', 'In my day the center would have come up and unplugged you.')] },
+  jinxed: { lines: [any('Missed! No! Nothing! My fault! Next play!', 'No good! From {KD}! Did I do that?! I did that!')], answer: [any('Perfect snap. Perfect hold. Perfect blocking. And you.', 'I want it on the record that the line did its job. The booth did not.')] },
+  jinxBeat: { lines: [any('GOOD! Ha! No jinx! {SC}! Go, go, go!', 'It is through! Jinx, busted! {SC}!')], answer: [any('The blocking beat the jinx. Write that down somewhere.', 'He had good men in front of him. And one bad one up here.')] },
 };

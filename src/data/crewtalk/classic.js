@@ -71,4 +71,13 @@ export default {
   golden: { lines: [any('Golden hour, folks. Bring the kids to the window.')], answer: [any('The whole field looks like it was dipped in butter.')] },
   sunset: { lines: [any('The sun is down, folks, right on schedule. Mark it down.')], answer: [any('That sky is the color of a good ham.', 'It looks like a big sherbet, Chip.')] },
   lampsOn: { lines: [any('Up come the lights, folks, and good evening to you.')], answer: [any('That is how my refrigerator looks at midnight.')] },
+  // Chip believes in statistics. Rex believes in gravy, and curses.
+  jinx: { lines: [
+    of('jUnder', 'Get your pencils out, folks. {P} has not missed from under {JX} all season.', 'Here is one for the scrapbook, folks. Inside {JX}, {P} has been perfect.'),
+    of('jRow', 'Mark it down, folks. {JN} in a row for {P}.', 'That is {JN} straight for {P}, folks, neat as a pin.'),
+    of('jPerfect', 'Folks, {P} is {JN} for {JN} this year. Not a blot in the book.'),
+    of('jToday', '{JT} for {JT} today, folks. {P} is tidy as a sock drawer.'),
+  ], answer: [any('Chip! You do not say that with food in the room!', 'I just lost my appetite. Do you know how serious that is?', 'You put a hex on him, Chip. That man was a good egg, and you cracked him.', 'My grandmother would have hit you with a ladle.', 'I dropped my sandwich. That is how you know it is bad.')] },
+  jinxed: { lines: [any('No good, folks. And I am putting my pencil down for the night.', 'He missed it, folks. I would like to strike that last remark.')], answer: [any('You cooked him, Chip! You cooked him well done!', 'That is what you get for reading out loud!', 'You owe that boy a dinner. You owe ME a dinner.')] },
+  jinxBeat: { lines: [any('It is good, folks! Facts are facts! {SC}!', 'Right through, folks, and my pencil is vindicated! {SC}!')], answer: [any('I ate four hot dogs during that kick. From nerves.', 'He has the stomach for it. I do not, and look at my stomach.')] },
 };

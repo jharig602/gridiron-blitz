@@ -16,6 +16,27 @@ import { makePlayer } from './roster.js';
  *   accuracy  how steady the target is — the sway shrinks as it rises
  */
 
+/** How a team got to this many points: touchdowns, and then field goals. */
+export function threesIn(points) {
+  for (let td = Math.floor(points / 7); td >= 0; td--) if ((points - td * 7) % 3 === 0) return (points - td * 7) / 3;
+  return 0;
+}
+/** The field goals he tried in a game nobody watched, as yards, minus for a miss. The makes are the ones on the scoreboard. */
+export function simKicks(points, spec, rnd) {
+  const far = () => Math.round(21 + (rnd.next() + rnd.next()) * 17);
+  const out = Array.from({ length: threesIn(points) }, far);
+  // The worse he is, and the further out, the likelier there was one that did not count.
+  const d = Math.max(far(), far());
+  if (rnd.next() < 0.1 + (100 - (spec.kicking?.accuracy ?? 70)) / 160 && rnd.next() < (d - 18) / 32) out.splice(Math.floor(rnd.next() * (out.length + 1)), 0, -d);
+  return out;
+}
+/** A quick game has no season behind it, so he is given one: the same one all night, and it is as good as he is. */
+export function madeUpSeason(teamIndex, games, seed) {
+  const rnd = stream(`kicks-${teamIndex}-${seed}`);
+  const spec = kickerFor(teamIndex);
+  return Array.from({ length: games }, () => simKicks([10, 13, 16, 17, 20, 21, 23, 24, 27, 30, 31][Math.floor(rnd.next() * 11)], spec, rnd)).flat();
+}
+
 const cache = new Map();
 
 export function kickerFor(teamIndex) {

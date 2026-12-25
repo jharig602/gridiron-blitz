@@ -338,6 +338,9 @@ function drawPatMeter(ctx, state) {
   }
   boldText(ctx, windText, VIEW_W / 2, 178, 15, w.mph >= 18 ? '#ff9a6b' : '#9fd2ff', 'center');
 
+  // Somebody had to say it. Purple, so it is not mistaken for the wind.
+  if (pk.jinx && pk.stage !== 'flight') boldText(ctx, 'JINXED BY THE ANNOUNCERS!', VIEW_W / 2, 202, 17, Math.sin(pk.t * 7) > -0.3 ? '#e08bff' : '#9a5cc0', 'center');
+
   // --- the power ring ----------------------------------------------------------------------------
   // Bottom right: the booth caption owns the bottom centre and the meters the bottom left.
   // On a touchscreen it goes round the KICK button, outside the thumb that is on it.

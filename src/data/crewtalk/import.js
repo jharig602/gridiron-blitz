@@ -70,4 +70,13 @@ export default {
   golden: { lines: [any('What a perfectly lovely evening. I feel I should be holding a small sandwich.')], answer: [any('This is happy hour, Pip. This is what it looks like from outside.')] },
   sunset: { lines: [any('Oh, do look at the sky! It is showing off!')], answer: [any('That is my place. That is when I turn the sign on.')] },
   lampsOn: { lines: [any('Somebody has put the big lights on! How exciting!')], answer: [any('When I do that, it means go home.')] },
+  // Pip has read the statistics and has no idea what they do. Sal had money on it.
+  jinx: { lines: [
+    of('jUnder', 'I have a lovely little fact here! {P} has not missed from under {JX} all year!', 'It says here that inside {JX}, {P} simply does not miss! Marvelous!'),
+    of('jRow', '{JN} in a row, it says! Isn\'t {P} splendid!'),
+    of('jPerfect', '{P} has not missed one all year! {JN} for {JN}! How tidy!'),
+    of('jToday', '{JT} for {JT} today! {P} is having a super time!'),
+  ], answer: [any('Pip! What are you doing? I got money on this guy!', 'Take the paper away from him. Somebody take the paper away from him.', 'You know what we do in my neighborhood to a guy who says that? We move away from him.', 'Hold on. Hold on. I got to make a phone call before he kicks this.', 'I had a guy say that to me about a horse. The horse sat down.')] },
+  jinxed: { lines: [any('Oh, no! It has not gone in! Was that something I said?', 'It has missed! Oh, I do feel dreadful!')], answer: [any('Was it something you SAID? It was EVERYTHING you said!', 'That is my rent, Pip! That was my rent, up there, not going in!')] },
+  jinxBeat: { lines: [any('It is through! There we are! I knew my paper would not lie! {SC}!', 'Good! Oh, what a relief! {SC}!')], answer: [any('Okay. Okay. My guy is off the hook. I am off the hook. Never again.', 'I just made forty dollars, and I lost ten years.')] },
 };

@@ -71,9 +71,10 @@ import './data/ghosts.js';
 import { TEAMS as ALL_TEAMS, TEAMS as TEAMS_ALL, randomTeam, kitFor } from './data/teams.js';
 import { rosterFor, leagueOveralls } from './data/roster.js';
 import { massOf } from './data/bodies.js';
-import { kickerFor } from './data/kickers.js';
+import { kickerFor, madeUpSeason } from './data/kickers.js';
 import {
   planKick, rollWind, swayAt, strike, stepBall, judgeCrossing, cpuKick, rangeOf, GOAL_X, GOAL_Y,
+  claimFor, jinxed,
 } from './game/kicking.js';
 import {
   loadSettings, getSettings, forcedSky, crowdVolume, headScale, everyoneOnFire, quarterSeconds, cpuSpeedScale, mutatorLine, autoplayOn, catchUpOn,
@@ -243,6 +244,9 @@ export const state = {
   controls: createControlsUI(),
   pauseIndex: 0,
   /** This week's goals reached in this game: which, and the ones still to be shown. */
+  /** Field goals tried in this game, by side, as yards: minus for a miss. And each side's season before it. */
+  kicks: [[], []],
+  kickYear: [null, null],
   goalsHit: new Set(),
   toasts: [],
   goalsPaid: null,
@@ -439,6 +443,7 @@ function fileSeasonGame() {
   // because in a rival career the other franchise still has a game to play and resolving it here
   // would decide it behind their back.
   payGoals();
+  season.recordKicks({ home: matchup[0], away: matchup[1] }, state.kicks);
   const lost = [lostToday(state.squad, 0), lostToday(state.squad, 1)];
   season.recordInjuries({ home: matchup[0], away: matchup[1] }, lost);
   if (cg.playoff) season.recordPlayoffGame(g.score[0], g.score[1]);
@@ -1060,7 +1065,7 @@ function updateSelectScreen(dt) {
 function startGame(mode = 'solo', side = 0) {
   setScreen('game');
   state.postgame = null;
-  Object.assign(state, { whistled: false, prizes: null, brokeRecord: false, goalsHit: new Set(), toasts: [], goalsPaid: null });
+  Object.assign(state, { whistled: false, prizes: null, brokeRecord: false, goalsHit: new Set(), toasts: [], goalsPaid: null, kicks: [[], []], kickYear: [null, null] });
   Object.assign(state.game, createGame(0));
   state.humanTeam = side;
   state.seatMode = mode;
@@ -3520,7 +3525,8 @@ function beginKick(kind) {
     verdictAt: 0,
     snapFrom: null,
   };
-  if (!state.pat.human) state.pat.cpu = cpuKick(plan, wind, kickSkill(spec), rand);
+  if (kind === 'fg') jinx(state.pat);
+  if (!state.pat.human) state.pat.cpu = cpuKick(state.pat.plan, wind, kickSkill(spec), rand);
 
   // The camera rides behind the kicker, and nobody drives a body during the kick.
   for (const s of state.seats) if (s.active && s.team === team && kicker) s.player = kicker;
@@ -3530,10 +3536,29 @@ function beginKick(kind) {
   consumeAimDrag();
 }
 
+/**
+ * THE JINX. Now and then somebody in the booth says how good he has been, and that is that: the target swings wider and
+ * the green gets smaller. It is only a jinx if the line gets out, muted or not: there is always the caption. A daily drive is the
+ * same for everybody, so there are none there.
+ */
+function jinx(pk) {
+  const g = state.game;
+  const onTheLine = g.quarter >= 4 && Math.abs(g.score[0] - g.score[1]) <= 3;
+  if (arcade.live?.kind === 'daily' || rand() >= (onTheLine ? KICK.JINX.LATE_ODDS : KICK.JINX.ODDS)) return;
+  const t = pk.team;
+  state.kickYear[t] ??= state.careerGame && season.active() ? season.kicksOf(matchup[t])
+    : madeUpSeason(matchup[t], 5 + Math.floor(rand() * 9), Math.floor(rand() * 1e6));
+  const claim = claimFor(state.kickYear[t], state.kicks[t], pk.plan.distance, rand);
+  if (!claim || !call('jinx', pk.kicker, { t, claim })) return;
+  pk.jinx = claim;
+  pk.plan = jinxed(pk.plan);
+}
+
 /** How well the CPU strikes it: the kicker's own accuracy, nudged by the difficulty setting. */
 function kickSkill(spec) {
   const acc = spec?.kicking?.accuracy ?? 70;
-  return clamp((0.3 + ((acc - 50) / 100) * 0.9) * cpuSpeedScale(), 0.15, 0.95);
+  const nerve = state.pat?.jinx ? KICK.JINX.CPU : 1;
+  return clamp((0.3 + ((acc - 50) / 100) * 0.9) * cpuSpeedScale() * nerve, 0.15, 0.95);
 }
 
 const lerpN = (a, b, t) => a + (b - a) * t;
@@ -3612,7 +3637,7 @@ function updatePat(dt) {
     }
     case 'ready': {
       simulateBodies(dt, false);
-      if (pressed || (!pk.human && pk.stageT >= KICK.READY_BEAT)) startKickSnap(pk);
+      if (pressed || (!pk.human && pk.stageT >= KICK.READY_BEAT && (!pk.jinx || boothQuiet(0) || pk.stageT > KICK.JINX.WAIT))) startKickSnap(pk);
       else if (pk.stageT > KICK.IDLE_LIMIT) {
         // Nobody pressed. The snap goes anyway, and the computer kicks it — a ring released the
         // instant it starts would be a dud the player never chose.
@@ -3843,16 +3868,19 @@ function announceKick(pk) {
   const g = state.game;
   const isFg = pk.kind === 'fg';
   const v = pk.verdict;
+  if (isFg) state.kicks[pk.team].push(Math.round(pk.plan.distance) * (v.result ? 1 : -1));
   if (v.result) {
     g.score[pk.team] += isFg ? RULES.FG_POINTS : RULES.PAT_POINTS;
     if (isFg) brain.observeScore(pk.team, RULES.FG_POINTS, 'fg');
     else brain.observeExtraPoint(pk.team, RULES.PAT_POINTS);
     say(v.reason, 1.4);
-    if (!v.doink) call(isFg ? 'fgGood' : 'patGood', null, { t: pk.team, kick: pk.plan?.distance });
+    if (pk.jinx && !v.doink) call('jinxBeat', pk.kicker, { t: pk.team, kick: pk.plan.distance, heard: 'fgGood' });
+    else if (!v.doink) call(isFg ? 'fgGood' : 'patGood', null, { t: pk.team, kick: pk.plan?.distance });
     audio.blip(980, 0.14, 0.2);
   } else {
     say(v.reason, 1.6);
-    if (v.blocked) call('fgBlocked');
+    if (pk.jinx && !v.blocked) call('jinxed', pk.kicker, { t: pk.team, kick: pk.plan.distance, heard: 'fgMiss' });
+    else if (v.blocked) call('fgBlocked');
     else if (!v.doink) call(isFg ? 'fgMiss' : 'patMiss', null, { t: pk.team, kick: pk.plan?.distance });
     if (isFg) brain.observeMissedKick(pk.team);
     audio.blip(180, 0.2, 0.18);
@@ -4272,7 +4300,7 @@ const brain = createCommentary((out) => {
 /** Calls that already say how the play came out. */
 const TELLS = new Set([
   'tackle', 'sideline', 'stuffed', 'sack', 'incomplete', 'brokenUp', 'drop', 'intercept', 'pickReturn', 'fumble', 'recover',
-  'touchdown', 'pickSix', 'scoopSix', 'safety', 'fgGood', 'fgMiss', 'fgBlocked', 'doink', 'punt', 'turnoverOnDowns',
+  'touchdown', 'pickSix', 'scoopSix', 'safety', 'fgGood', 'fgMiss', 'fgBlocked', 'jinxed', 'jinxBeat', 'doink', 'punt', 'turnoverOnDowns',
 ]);
 
 /** A yard line the way it is said: "their own 34", "the Riptide 12", "midfield". */
@@ -4359,6 +4387,7 @@ function facts(who, o = {}) {
   tag('newdrive', o.newdrive);
   tag('rain', sky.kind === 'rain'); tag('snow', sky.kind === 'snow'); tag('fog', sky.kind === 'fog' && sky.amount > 0.35); tag('indoors', sky.kind === 'dome');
   tag('loud', g.possession === 1 && state.crowd.level > 0.72); tag('hush', g.possession === 1 && state.crowd.morale < -0.35);
+  if (o.claim) tags.add(o.claim.tag);
   const more = o.brief ? {} : closerLook(who, o, gain, tag);
   return {
     tags,
@@ -4371,6 +4400,7 @@ function facts(who, o = {}) {
       TOGO: g.firstDownY >= 100 ? 'goal' : numberWord(Math.max(1, Math.ceil(left))),
       SC: !a && !b ? 'scoreless' : a === b ? `${a} all` : `${Math.max(a, b)} to ${Math.min(a, b)}`,
       KD: o.kick ? yardsWord(Math.round(o.kick)) : null, YD: o.yard ?? null,
+      JX: o.claim?.x ?? null, JN: o.claim?.n ? numberWord(o.claim.n) : null, JT: o.claim?.today ? numberWord(o.claim.today) : null,
       ...more,
     },
   };
@@ -4447,7 +4477,7 @@ function hear(key, t, who = null, o = {}) {
 
 /** Make a call about `who`, who may be nobody. `o` is as in `facts`. */
 function call(key, who = null, o = {}) {
-  hear(key, o.t ?? who?.team ?? state.game.possession, who, o);
+  hear(o.heard || key, o.t ?? who?.team ?? state.game.possession, who, o);
   const line = announce(key, facts(who, o));
   if (line) state.told.add(key);
   if (key === 'tackle' || key === 'touchdown') state.longest = Math.max(state.longest || 0, who ? who.y - state.game.losY : 0);

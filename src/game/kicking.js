@@ -145,6 +145,28 @@ export function swayAt(plan, t, fill = 0) {
   return amp * (Math.sin(w * t) * 0.78 + Math.sin(w * 2.37 * t + 1.3) * 0.32);
 }
 
+/**
+ * WHAT THE BOOTH COULD SAY about a kicker before a try from `distance`: { tag, x, n, today }, or null when he has done
+ * nothing to brag about. `season` is every try he has had this year, oldest first, as yards: minus for a miss; `today`
+ * the same for this game. It has to be true, or it is not a jinx, only a mistake.
+ */
+export function claimFor(season, today, distance, rnd = Math.random) {
+  const J = KICK.JINX;
+  const all = [...season, ...today];
+  const out = [];
+  const misses = all.filter((k) => k < 0).length;
+  if (all.length >= J.SAMPLE && !misses) out.push({ tag: 'jPerfect', n: all.length });
+  // The longest distance he is spotless from inside, as long as this one is inside it too.
+  const x = J.FROM.find((d) => d > Math.round(distance) && all.filter((k) => Math.abs(k) < d).length >= J.SAMPLE && !all.some((k) => k < 0 && -k < d));
+  if (x) out.push({ tag: 'jUnder', x, n: all.length }, { tag: 'jUnder', x, n: all.length });
+  const run = all.length - 1 - all.findLastIndex((k) => k < 0);
+  if (misses && run > J.SAMPLE) out.push({ tag: 'jRow', n: run });
+  if (today.length > 1 && today.every((k) => k > 0)) out.push({ tag: 'jToday', today: today.length });
+  return out[Math.floor(rnd() * out.length)] || null;
+}
+/** The same kick, once somebody has said it. */
+export const jinxed = (plan) => ({ ...plan, sway: plan.sway * KICK.JINX.SWAY, band: plan.band * KICK.JINX.BAND });
+
 /** Strike it. Returns the ball and the hook a sailed kick carries. */
 export function strike(plan, aimX, fill) {
   // The ring is energy, so speed goes as its square root. See `need` in planKick.

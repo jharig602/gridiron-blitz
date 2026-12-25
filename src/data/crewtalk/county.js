@@ -70,4 +70,13 @@ export default {
   golden: { lines: [any('It is getting on toward porch time, neighbors.')], answer: [any('That is about when my chickens go in. The ones that come back.')] },
   sunset: { lines: [any('Well, there she goes, neighbors, down behind the hill. Pretty as a quilt.')], answer: [any('I tried to follow the sun home once. I ran out of gas in Ohio.')] },
   lampsOn: { lines: [any('Somebody found the porch light, neighbors.')], answer: [any('Every moth in the county just looked up.')] },
+  // Grady is only being neighborly. Earl knows eleven kinds of bad luck and has had them all.
+  jinx: { lines: [
+    of('jUnder', 'Well, neighbors, {P} has not missed one from under {JX} all year long.', 'Inside of {JX}, neighbors, {P} is as sure as sunup.'),
+    of('jRow', 'That is {JN} in a row for {P}, neighbors. Steady as a fence post.'),
+    of('jPerfect', '{P} has not missed a one this year, neighbors. {JN} for {JN}.'),
+    of('jToday', '{JT} for {JT} today, neighbors. {P} could kick one over the silo.'),
+  ], answer: [any('Grady, my uncle said a thing like that once, and the barn fell on him.', 'Oh, now you have gone and done it. I had a goose go bad that way.', 'Turn around three times and spit, Grady. Not on me.', 'I knew a fella said his roof never leaked. He lives in a boat now.', 'You want to bury a potato at midnight to undo that one.')] },
+  jinxed: { lines: [any('Oh, neighbors, he missed it. And I believe I am the reason.', 'No good, neighbors. I ought to have talked about the corn.')], answer: [any('I had a potato right here in my pocket, Grady. You only had to ask.', 'That is just what happened to the goose.')] },
+  jinxBeat: { lines: [any('Well, how about that, neighbors! Good as gold! {SC}!', 'It went through, neighbors, and I can sleep tonight. {SC}.')], answer: [any('I had my fingers crossed, Grady. All nine of them.', 'That boy must have a rabbit in his shoe. A whole one.')] },
 };

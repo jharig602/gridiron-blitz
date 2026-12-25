@@ -117,6 +117,9 @@ const PRIORITY = {
   fgMiss: 4,
   fgBlocked: 5,
   doink: 5,
+  jinx: 5,                 // over anybody's chatter: a jinx nobody heard is only a hard kick
+  jinxed: 6,
+  jinxBeat: 6,
   patGood: 2,
   closeGame: 2,
   fogIn: 2,

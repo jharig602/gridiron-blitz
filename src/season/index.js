@@ -21,6 +21,7 @@ import {
 } from './draft.js';
 import { foundedIn, gameRecords, inReach, oldHands, readyBook, realStats, simStats } from './book.js';
 import { clubOf, factsOf, fileGoals, fileSimmed, judge, mostValuable, payOwner, sayGoal, train as trainMan, worth } from './club.js';
+import { fileKicks, seasonKicks } from './kicks.js';
 import { frontPage } from './paper.js';
 import { oldTitles } from '../data/legends.js';
 import { save, load, clearSave, hasSave, listSlots, deleteSlot, nextFreeSlot, slotsFull, saveFailed } from './persist.js';
@@ -191,6 +192,11 @@ const paySimmed = (g) => { for (const t of userTeamsOf(league)) if (g.home === t
 // ---------------------------------------------------------------------------------------------
 // The club: goals, practice, and the paper. The rules are club.js's.
 // ---------------------------------------------------------------------------------------------
+
+/** Every field goal this team has tried this season, oldest first, as yards: minus for a miss. See season/kicks.js. */
+export const kicksOf = (team) => (league ? seasonKicks(league, team) : []);
+/** Tonight's, for both teams: [home, away]. Call it BEFORE the result is filed. */
+export function recordKicks(g, sides) { if (league && g) [g.home, g.away].forEach((t, i) => fileKicks(league, t, sides[i])); }
 
 /** What this franchise is trying to do in its next game, and what it has to spend. */
 export const club = (team) => (league ? clubOf(league, team) : null);

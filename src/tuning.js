@@ -1389,6 +1389,20 @@ export const KICK = {
   // 0.12) the computer made 99% from 47 and every kick it tried went down the middle.
   CPU_AIM_ERR: 7,           // yards at no skill, for a 40-yarder — it scales with distance
   CPU_POWER_ERR: 0.18,      // of the ring, at no skill
+
+  // --- THE JINX -----------------------------------------------------------------------------------
+  // Somebody in the booth says how good he has been, and now it is harder. Only when there is something
+  // true to say, so a good kicker is jinxed more often than a bad one.
+  JINX: {
+    ODDS: 0.35,             // of saying it, when there is something to say
+    LATE_ODDS: 0.6,         // and with the game on the line, because of course they do
+    SWAY: 1.45,             // the target swings this much wider
+    BAND: 0.72,             // the green part of the ring shrinks to this
+    CPU: 0.75,              // the computer keeps this much of its skill
+    WAIT: 5,                // seconds the computer will stand there and listen to it
+    SAMPLE: 4,              // kicks before anybody calls it a habit
+    FROM: [55, 50, 45, 40, 35, 30],
+  },
 };
 
 /**

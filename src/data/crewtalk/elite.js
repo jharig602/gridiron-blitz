@@ -71,4 +71,13 @@ export default {
   golden: { lines: [any('The light goes long... and so do the shadows.')], answer: [any('Watch the receivers at that end. They are going to lose one in the sun.')] },
   sunset: { lines: [any('The sun goes down... and nobody in this building is looking at it.')], answer: [any('It drops eight degrees in the next half hour. The ball will feel different.')] },
   lampsOn: { lines: [any('And now... the lights.')], answer: [any('This is what they play for. You could see them stand up a little straighter.')] },
+  // Voss does it as if reading it off a monument. Walt has seen what it does to people.
+  jinx: { lines: [
+    of('jUnder', 'From inside {JX} this season... {P} has not missed.', '{P}. Under {JX} yards. Not one miss... all year.'),
+    of('jRow', '{JN} in a row... for {P}.', '{P} has made {JN} straight... and counting.'),
+    of('jPerfect', '{JN} tries this season. {JN} makes. {P}... has been perfect.'),
+    of('jToday', '{JT} for {JT} today... and here is {P} once more.'),
+  ], answer: [any('I played eleven years, and I never once heard that end well.', 'Watch his shoulders. They just went up an inch. That was you, Sterling.', 'There is no science to it, Sterling. It just happens every single time.', 'His breathing changed. I would love to tell you that is a coincidence.', 'In our building, you got fined for saying that.')] },
+  jinxed: { lines: [any('No good. And I will be... quiet for a moment.', 'He has missed. The words... were mine.')], answer: [any('His plant foot was perfect. The foot was fine. It was the sentence.', 'I would love to blame the hold. I cannot blame the hold.')] },
+  jinxBeat: { lines: [any('And it is good. Some men... cannot be cursed. {SC}.', 'Through. {SC}. We will say no more about it.')], answer: [any('That is as mentally tough a kick as you will see. He had to beat you, too.', 'He shut it out. Most of them cannot do that.')] },
 };
