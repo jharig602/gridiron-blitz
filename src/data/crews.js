@@ -21,12 +21,12 @@ export const CREWS = [
     blurb: 'The loud ones. An old pro and an old linebacker.',
     pbp: {
       name: 'CHIP STEELE', short: 'CHIP', call: 'Chip', color: '#ffd44d', rate: 1.13, pitch: 1.02,
-      match: /david|guy|alex|daniel|james|google us/i, natural: /guy|andrew|christopher/i,
+      match: /david|guy|alex|daniel|james|google us/i, own: /\bguy\b/i, natural: /guy|andrew|christopher/i,
       look: { suit: '#2b4a86', shirt: '#eef2fa', tie: '#d8323c', skin: '#e2ac86', hair: '#5a4632', style: 'side', w: 1 },
     },
     color: {
       name: 'BIG DADDY REX', short: 'REX', call: 'Rex', color: '#ff7a45', rate: 1.0, pitch: 0.86, slang: true,
-      match: /mark|richard|george|james|paul|male/i, natural: /eric|roger|steffan/i,
+      match: /mark|richard|george|james|paul|male/i, own: /\beric\b/i, natural: /eric|roger|steffan/i,
       look: { suit: '#7a2430', shirt: '#1c1c22', tie: '#ffce3a', skin: '#8a5a3a', hair: '#1c1714', style: 'bald', beard: true, w: 1.22 },
     },
     open: ['p: Good to have you with us. Chip Steele here, alongside Big Daddy Rex.', 'c: I have had two breakfasts and I am ready to watch somebody get hit.'],
@@ -60,12 +60,12 @@ export const CREWS = [
     blurb: 'She talks fast. He thinks everybody should block more.',
     pbp: {
       name: 'DEE QUICK', short: 'DEE', call: 'Dee', color: '#7fe0ff', rate: 1.2, pitch: 1.05,
-      match: /zira|samantha|susan|victoria|google us/i, natural: /aria|jenny|michelle|ava|emma/i, woman: true,
+      match: /zira|samantha|susan|victoria|google us/i, own: /\baria\b/i, natural: /aria|jenny|michelle|ava|emma/i, woman: true,
       look: { suit: '#1f7a78', shirt: '#f4f6f8', tie: null, skin: '#a06a46', hair: '#241a18', style: 'long', w: 0.9 },
     },
     color: {
       name: 'TANK MOLINA', short: 'TANK', call: 'Tank', color: '#9be15d', rate: 1.04, pitch: 0.84, slang: true,
-      match: /david|mark|paul|alex/i, natural: /brian|steffan|roger/i,
+      match: /david|mark|paul|alex/i, own: /\broger\b/i, natural: /brian|steffan|roger/i,
       look: { suit: '#3c5a34', shirt: '#f2efe6', tie: '#e08a2c', skin: '#c98f63', hair: '#2a1d16', style: 'crop', beard: true, w: 1.3 },
     },
     open: ['p: Hi everybody, Dee Quick with Tank Molina, and we have got a good one.', 'c: I looked at both offensive lines at breakfast, Dee. I got a little emotional.'],
@@ -103,12 +103,12 @@ export const CREWS = [
     blurb: 'Small-town radio. Somehow they let them on television.',
     pbp: {
       name: 'GRADY BOONE', short: 'GRADY', call: 'Grady', color: '#ffc27a', rate: 1.02, pitch: 0.95, slang: true,
-      match: /mark|david|alex|james/i, natural: /christopher|eric|guy/i,
+      match: /mark|david|alex|james/i, own: /\bchristopher\b/i, natural: /christopher|eric|guy/i,
       look: { suit: '#8a6a3c', shirt: '#f3ead2', tie: '#3d5a2c', skin: '#e6b592', hair: '#c9c4ba', style: 'side', w: 1.05 },
     },
     color: {
       name: 'COUSIN EARL', short: 'EARL', call: 'Earl', color: '#e3a0ff', rate: 0.95, pitch: 0.92, slang: true,
-      match: /david|richard|paul|mark/i, natural: /roger|brian|andrew/i,
+      match: /david|richard|paul|mark/i, own: /\bsteffan\b/i, natural: /roger|brian|andrew/i,
       look: { suit: '#5a3c68', shirt: '#cfd8e6', tie: null, skin: '#e2a27c', hair: '#8a4f26', style: 'cap', beard: true, w: 1.12 },
     },
     open: ['p: Evening, neighbors. Grady Boone, and that is my cousin Earl.', 'c: By marriage. It did not take, but I kept the cousin.'],
@@ -148,12 +148,12 @@ export const CREWS = [
     blurb: 'A cricket man who lost a bet, and the bar owner who won it.',
     pbp: {
       name: 'PIP ASHWORTH', short: 'PIP', call: 'Pip', color: '#c9d6ff', rate: 1.08, pitch: 1.06,
-      match: /george|hazel|daniel|ryan|google uk/i, natural: /ryan|thomas/i, accent: /en-gb/i,
+      match: /george|hazel|daniel|ryan|google uk/i, own: /\bryan\b/i, natural: /ryan|thomas/i, accent: /en-gb/i,
       look: { suit: '#5b6470', shirt: '#dfe9ff', tie: '#7a2a5a', skin: '#f0c4a6', hair: '#a8622e', style: 'side', glasses: true, w: 0.92 },
     },
     color: {
       name: 'SAL DEMARCO', short: 'SAL', call: 'Sal', color: '#ff9f9f', rate: 1.1, pitch: 0.9, slang: true,
-      match: /mark|david|paul|alex/i, natural: /guy|eric|steffan/i,
+      match: /mark|david|paul|alex/i, own: /\bliam\b/i, natural: /guy|eric|steffan/i,
       look: { suit: '#26262c', shirt: '#26262c', tie: null, skin: '#d99f75', hair: '#17130f', style: 'slick', chain: true, w: 1.1 },
     },
     open: ['p: A very warm welcome. I am Pip Ashworth, and I am told this is not cricket.', 'c: He lost a bet in my bar, folks. Best bet I ever made.'],
@@ -194,12 +194,12 @@ export const CREWS = [
     elite: true,
     pbp: {
       name: 'STERLING VOSS', short: 'VOSS', call: 'Sterling', color: '#ffe9a8', rate: 1.05, pitch: 0.92,
-      match: /david|daniel|alex|james/i, natural: /andrew|christopher|guy/i,
+      match: /david|daniel|alex|james/i, own: /\bandrew\b/i, natural: /andrew|christopher|guy/i,
       look: { suit: '#14161e', shirt: '#ffffff', tie: '#c8a24a', skin: '#d8a27e', hair: '#b9bcc4', style: 'swept', w: 1.02 },
     },
     color: {
       name: 'WALT OKAFOR', short: 'WALT', call: 'Walt', color: '#8fd0ff', rate: 1.07, pitch: 0.95,
-      match: /mark|richard|paul|guy/i, natural: /brian|eric|roger/i,
+      match: /mark|richard|paul|guy/i, own: /\bbrian\b/i, natural: /brian|eric|roger/i,
       look: { suit: '#22304e', shirt: '#dfe6f2', tie: '#8fd0ff', skin: '#5f3d2a', hair: '#17120f', style: 'crop', glasses: true, w: 1.04 },
     },
     open: ['p: The lights are on, and so are we. Sterling Voss, Walt Okafor, and there is nowhere else to be tonight.', 'c: I watched nine hours of tape for this one, Sterling. I have questions for both of these coaches.'],

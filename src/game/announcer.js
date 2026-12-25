@@ -29,7 +29,7 @@ const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
 export const BOOTH = { pbp: { id: 'pbp', volume: 1 }, color: { id: 'color', volume: 1 } };
 
 /** Names that read as female on the common engines. */
-const FEMININE = /zira|hazel|susan|catherine|samantha|victoria|karen|moira|tessa|aria|jenny|michelle|ava|emma|sonia|libby|female/i;
+const FEMININE = /zira|hazel|susan|catherine|samantha|victoria|karen|moira|tessa|aria|jenny|michelle|ava|emma|sonia|libby|natasha|clara|emily|molly|female/i;
 
 /** Put a crew on the air. Safe to call mid-game: the next line is theirs. */
 export function seatCrew(id) {
@@ -179,7 +179,8 @@ const ANSWER_FLOOR = 2;
 let natural_ = false;
 const trust = createTrust();
 let rested = false;
-const isNatural = (v) => v.localService === false && /natural/i.test(v.name) && /^en(-|_|$)/i.test(v.lang);
+/** Two of them are children. */
+const isNatural = (v) => v.localService === false && /natural/i.test(v.name) && !/\b(ana|maisie)\b/i.test(v.name) && /^en(-|_|$)/i.test(v.lang);
 export const naturalAvailable = () => !!synth && synth.getVoices().some(isNatural);
 export function setNaturalVoices(on) {
   natural_ = !!on;
@@ -223,7 +224,9 @@ function pickVoices() {
     seat.pitch = base.pitch;
     const free = (list) => list.filter((v) => !taken.includes(v));
     const kin = (v) => FEMININE.test(v.name) === !!seat.woman;
-    const best = free(people).find((v) => seat.accent?.test(v.lang) && seat.natural.test(v.name))
+    // Everybody has a voice of their own, or two crews with the same tastes are the same two men.
+    const best = free(people).find((v) => seat.own.test(v.name))
+      || free(people).find((v) => seat.accent?.test(v.lang) && seat.natural.test(v.name))
       || free(people).find((v) => /en-us/i.test(v.lang) && seat.natural.test(v.name))
       || free(people).find((v) => /en-(us|gb|au|ca)/i.test(v.lang) && kin(v));
     const voice = best
@@ -484,7 +487,8 @@ export function clearBooth() {
   feed.t = 0;
   feed.text = '';
   gen++;
-  synth?.cancel();
+  // `hush`, not a bare cancel: a line cut off on purpose is not a voice that failed to answer.
+  hush();
 }
 
 export function converse(lines) {

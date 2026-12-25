@@ -161,7 +161,9 @@ export function perform(line, seat, energy, onDone, onStall, onHeard) {
     // Reactive, not a queue: cut off whatever was being said, or thirty seconds of calls back up
     // about plays that are long over.
     synth.cancel();
-    const parts = breaths(speakable(line));
+    // A voice from a server phrases a whole line by itself, and every extra piece is another wait.
+    const whole = speakable(line);
+    const parts = seat.voice?.localService === false ? [whole] : breaths(whole);
     // Browsers lose a line half way through if nothing is holding on to it.
     live.keep = [];
     let left = parts.length;
@@ -196,7 +198,11 @@ export function perform(line, seat, energy, onDone, onStall, onHeard) {
       u.onstart = () => { if (!started) { started = true; onHeard?.(); } if (gen === live.gen) live.word = performance.now(); };
       u.onboundary = () => { if (gen === live.gen) { live.word = performance.now(); live.words++; } };
       u.onend = done;
-      u.onerror = () => { if (seat.voice?.localService === false && !started) stalled(); else done(); };
+      u.onerror = (e) => {
+        // Cut off by somebody, us included. That is not the voice failing.
+        if (e.error === 'interrupted' || e.error === 'canceled') { done(); return; }
+        if (seat.voice?.localService === false && !started) stalled(); else done();
+      };
       live.keep.push(u);
       synth.speak(u);
     });

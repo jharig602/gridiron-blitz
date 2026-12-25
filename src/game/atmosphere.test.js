@@ -7,6 +7,7 @@ import { updatePlayer } from './physics.js';
 import { fumbleChance } from './ball.js';
 import { rollWind } from './kicking.js';
 import { FAIR, LAST_WEEK, sky, setSky, forecast, forecastFor, footing, cutting, slickBall, stepSky, looseBall, windiness } from './weather.js';
+import { CREWS, onAir } from '../data/crews.js';
 import { createTrust, TRUST } from './speech.js';
 import { createCrowd, react, stepCrowd } from './crowd.js';
 import { moodOf, MOODS } from '../gl/world.js';
@@ -95,9 +96,12 @@ export async function runAtmosphereTest() {
     // Settings load before a crew is seated. That threw once, and all anybody saw was a black screen.
     // A second copy of the module, because the one in use was seated long ago.
     const say = (name, lang, localService) => ({ name, lang, localService });
+    let offered = [say('Microsoft David', 'en-US', true), say('Microsoft Andrew Online (Natural)', 'en-US', false)];
+    const chairs = [];
+    const EDGE = ['Liam', 'Sonia', 'Ryan', 'Thomas', 'Ava Multilingual', 'Andrew Multilingual', 'Emma Multilingual', 'Brian Multilingual', 'Ava', 'Andrew', 'Emma', 'Brian', 'Jenny', 'Guy', 'Aria', 'Ana', 'Christopher', 'Eric', 'Michelle', 'Roger', 'Steffan'];
     const real = Object.getOwnPropertyDescriptor(window, 'speechSynthesis');
     Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: {
-      getVoices: () => [say('Microsoft David', 'en-US', true), say('Microsoft Andrew Online (Natural)', 'en-US', false)],
+      getVoices: () => offered,
       cancel() {}, speak() {}, addEventListener() {},
     } });
     let cold = 'started';
@@ -105,11 +109,18 @@ export async function runAtmosphereTest() {
       const booth = await import('./announcer.js?cold');
       booth.setNaturalVoices(false);
       booth.setNaturalVoices(true);
+      // Then every crew in turn, out of the voices Edge really has.
+      const was = onAir.crew.id;
+      offered = EDGE.map((n) => say(`Microsoft ${n} Online (Natural)`, /Ryan|Sonia|Thomas/.test(n) ? 'en-GB' : /Liam/.test(n) ? 'en-CA' : 'en-US', false));
+      for (const c of CREWS) { booth.seatCrew(c.id); chairs.push(booth.BOOTH.pbp.voice.name, booth.BOOTH.color.voice.name); }
+      booth.seatCrew(was);
     } catch (e) { cold = e.message; } finally {
       delete window.speechSynthesis;
       if (real) Object.defineProperty(window, 'speechSynthesis', real);
     }
     ok('the game starts when the voices are ready first', cold === 'started' && !!window.speechSynthesis?.getVoices, cold);
+
+    ok('ten announcers, ten different voices', chairs.length === CREWS.length * 2 && new Set(chairs).size === chairs.length, chairs.join(', '));
 
     // --- voices from a server that are slow now and then ----------------------------------------------
     const trust = createTrust();
