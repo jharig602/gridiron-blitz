@@ -1,6 +1,6 @@
 import { currentTip, drawTip } from './tips.js';
 import { onAir } from '../data/crews.js';
-import { VIEW_W, VIEW_H, TURBO, MOVES, RULES, KICK, FIELD, STADIUM } from '../tuning.js';
+import { VIEW_W, VIEW_H, TURBO, MOVES, RULES, KICK, BOOT, FIELD, STADIUM } from '../tuning.js';
 import { clamp } from '../core/mathx.js';
 import { boldText, roundRect, setFont } from '../core/draw.js';
 import { registerTapZones, isTouchEnabled, touchButton } from '../core/touch.js';
@@ -285,7 +285,28 @@ function drawPatMeter(ctx, state) {
   const touch = isTouchEnabled();
 
   // --- the target, in the world ---------------------------------------------------------------
-  if (pk.stage === 'lineup' || pk.stage === 'ready' || pk.stage === 'snap') {
+  if (pk.boot && pk.stage !== 'flight') {
+    // ...which for a kickoff or a punt is flat on the grass, where it would come down with no wind.
+    const x = pk.released != null ? pk.aimAtRelease : pk.aimX;
+    const p = cam.project(x, pk.landY);
+    if (p.visible) {
+      const f = pk.released ?? pk.fill;
+      const good = x > 0 && x < FIELD.WIDTH && (pk.stage !== 'snap' || (f >= pk.plan.need && f <= pk.plan.need + pk.plan.band));
+      const r = Math.max(16, 2.4 * p.s);
+      ctx.save();
+      ctx.strokeStyle = ctx.shadowColor = x < 0 || x > FIELD.WIDTH ? '#ff7a5c' : good ? '#7dffa8' : '#ffd23f';
+      ctx.shadowBlur = 12;
+      ctx.lineWidth = 3;
+      for (const k of [1, 0.45]) { ctx.beginPath(); ctx.ellipse(p.sx, p.sy, r * k, r * k * 0.34, 0, 0, Math.PI * 2); ctx.stroke(); }
+      ctx.globalAlpha = 0.6;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.moveTo(p.sx, p.sy);
+      ctx.lineTo(p.sx, p.sy - Math.max(34, 3.4 * p.s));
+      ctx.stroke();
+      ctx.restore();
+    }
+  } else if (!pk.boot && (pk.stage === 'lineup' || pk.stage === 'ready' || pk.stage === 'snap')) {
     const aim = pk.released != null ? pk.aimAtRelease : pk.aimX;
     const top = cam.project(aim, FIELD.Y_MAX, STADIUM.CROSSBAR_Z + STADIUM.UPRIGHT_H * 0.55);
     const bot = cam.project(aim, FIELD.Y_MAX, STADIUM.CROSSBAR_Z);
@@ -323,7 +344,7 @@ function drawPatMeter(ctx, state) {
 
   // --- the panel: distance, kicker, wind -------------------------------------------------------
   const k = pk.spec;
-  const title = `${Math.round(pk.plan.distance)} YD ${pk.kind === 'pat' ? 'EXTRA POINT' : 'FIELD GOAL'}`;
+  const title = pk.boot ? (pk.kind === 'PUNT' ? 'PUNT' : 'KICKOFF') + (pk.plan.pin && pk.kind === 'PUNT' ? ': PIN THEM DEEP' : '') : `${Math.round(pk.plan.distance)} YD ${pk.kind === 'pat' ? 'EXTRA POINT' : 'FIELD GOAL'}`;
   boldText(ctx, title, VIEW_W / 2, 132, 26, '#ffd23f', 'center');
   const who = `#${k.num} ${String(k.name.last).toUpperCase()}   LEG ${k.kicking.power}   ACC ${k.kicking.accuracy}`;
   boldText(ctx, who, VIEW_W / 2, 156, 13, '#cfd8e6', 'center');
@@ -371,9 +392,16 @@ function drawPatMeter(ctx, state) {
     ctx.arc(cx, cy, R, at(lo), at(hi));
     ctx.stroke();
   }
+  // Past here on a kickoff or a punt he has swung too hard.
+  if (pk.boot) {
+    ctx.strokeStyle = 'rgba(255,90,70,0.6)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, at(BOOT.CLEAN), at(1));
+    ctx.stroke();
+  }
   // The fill.
   const f = pk.released ?? pk.fill;
-  const late = pk.stage === 'snap' && pk.released == null && pk.pressT > KICK.BLOCK_TIME - 0.45;
+  const late = pk.stage === 'snap' && pk.released == null && pk.pressT > (!pk.boot ? KICK.BLOCK_TIME : pk.kind === 'PUNT' ? BOOT.BLOCK_TIME : BOOT.LATE) - 0.45;
   ctx.lineWidth = thumb ? 12 : 7;
   ctx.strokeStyle = late ? (Math.floor(state.time * 14) % 2 ? '#ff4a3a' : '#ffd23f')
     : f < lo ? '#ffd23f' : f <= hi ? '#7dffa8' : '#ff7a5c';
@@ -384,7 +412,7 @@ function drawPatMeter(ctx, state) {
   }
   ctx.restore();
 
-  const centre = pk.stage === 'flight' ? '' : lo >= 1 ? 'OUT OF RANGE' : `${Math.round(f * 100)}%`;
+  const centre = pk.stage === 'flight' ? '' : pk.boot && f > 0 ? `${Math.round(pk.landY - (pk.kind === 'PUNT' ? pk.losY : pk.holdY))} YD` : lo >= 1 ? 'OUT OF RANGE' : `${Math.round(f * 100)}%`;
   boldText(ctx, centre, cx, thumb ? cy - R - 24 : cy + 6, thumb ? 20 : lo >= 1 ? 11 : 18, lo >= 1 ? '#ff9a6b' : '#ffffff', 'center');
 
   // --- what to do ------------------------------------------------------------------------------
@@ -392,8 +420,8 @@ function drawPatMeter(ctx, state) {
   if (!pk.human) msg = pk.stage === 'flight' ? '' : 'THE KICKER IS SET';
   else if (pk.stage === 'lineup' || pk.stage === 'ready') {
     msg = touch ? 'DRAG ANYWHERE TO AIM  •  HOLD KICK  •  LET GO IN THE GREEN'
-      : onPad(pk.slot > 0 ? 1 : 0) ? `HOLD ${labelFor('a', pk.slot > 0 ? 1 : 0)} TO SNAP  •  LET GO TO KICK  •  STICK STEERS`
-        : 'HOLD SPACE TO SNAP  •  LET GO TO KICK  •  ARROWS STEER';
+      : onPad(pk.slot > 0 ? 1 : 0) ? `HOLD ${labelFor('a', pk.slot > 0 ? 1 : 0)} TO ${pk.kind === 'KICKOFF' ? 'RUN UP' : 'SNAP'}  •  LET GO IN THE GREEN  •  STICK AIMS`
+        : `HOLD SPACE TO ${pk.kind === 'KICKOFF' ? 'RUN UP' : 'SNAP'}  •  LET GO IN THE GREEN  •  ARROWS AIM`;
   } else if (pk.stage === 'snap' && pk.released == null) {
     msg = late ? 'KICK IT!' : f < lo ? (pk.tapped ? 'WAIT FOR THE GREEN…' : 'KEEP HOLDING…') : f <= hi ? 'NOW!' : pk.tapped ? 'TOO MUCH — KICK IT!' : 'TOO MUCH — LET GO!';
   }
@@ -450,13 +478,16 @@ function drawScoreBar(ctx, state, g) {
   ctx.closePath();
   ctx.fill();
 
-  // Down and distance
+  // Down and distance, or that it is a kick. A kickoff has its own title under here until it is in the air.
+  const pk = state.pat;
+  if (pk?.active && pk.kind === 'KICKOFF') return;
+  const what = g.isKickoff ? `${g.kick === 'PUNT' ? 'PUNT' : 'KICKOFF'} RETURN` : downLabel(g);
   const dw = 220;
   const dx = (VIEW_W - dw) / 2;
   ctx.fillStyle = PANEL;
   roundRect(ctx, dx, y + h + 4, dw, 30, 6);
   ctx.fill();
-  boldText(ctx, downLabel(g), VIEW_W / 2, y + h + 26, 20, '#fff', 'center');
+  boldText(ctx, what, VIEW_W / 2, y + h + 26, 20, '#fff', 'center');
 }
 
 /**

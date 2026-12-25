@@ -1,3 +1,4 @@
+import { BOOT_CALLS } from './boottalk.js';
 import { JINX_CALLS } from './jinxtalk.js';
 import { MORE, MORE_FLOW } from './morecalls.js';
 import { MANY, MANY_FLOW } from './manycalls.js';
@@ -340,7 +341,7 @@ export const CALLS = {
     saltyAnswer: ['Who the fuck was that for?'],
   },
   punt: {
-    lines: [['{T} will punt it away.', '{T} send out the punt team.', 'They have seen enough. {T} to kick it.', '{T} will play for field position.', 'Fourth down, and discretion wins. The punt is away.']],
+    lines: [['{T} will punt it away.', '{T} send out the punt team.', 'They have seen enough. {T} to kick it.', '{T} will play for field position.', 'Fourth down, and discretion wins.']],
     salty: [['Punt. Booooring. God damn it, {T}.', '{T} punt. Grow a pair!', 'They kick it away like a bunch of damn cowards.']],
     odds: 0.45,
     answer: ['I never saw a punt I liked.', 'The punter gets paid too, I guess.', 'You know who never got a parade? The punt team.'],
@@ -497,7 +498,7 @@ export const FLOW = {
 // The second volume goes into the same pools.
 const sayOf = (v) => (v.when ? v.say : v);
 const flat = (say) => Array.isArray(say) && say.every((x) => typeof x === 'string');
-Object.assign(CALLS, DAY_CALLS, SKY_CALLS, JINX_CALLS);
+Object.assign(CALLS, DAY_CALLS, SKY_CALLS, JINX_CALLS, BOOT_CALLS);
 for (const [book, more] of [[CALLS, MORE], [FLOW, MORE_FLOW], [CALLS, MANY], [FLOW, MANY_FLOW], [CALLS, WEATHER_CALLS], [CALLS, CROWD_CALLS]]) {
   for (const [key, columns] of Object.entries(more)) {
     for (const [column, lines] of Object.entries(columns)) {

@@ -293,6 +293,7 @@ export const FUMBLE = {
   PER_FORCE: 0.009,       // chance per unit of force past FROM
   MAX: 0.42,
   GRIP: [1.5, 0.65],      // `hands` on the chance: ball security is a hands job
+  KICK: 0.22,             // on a return: everybody who hits him has had forty yards to get up to speed
   DIVE_REACH: 1.4,        // a man diving for the goal line has it out in front of him
   RECOVER_RADIUS: 1.5,    // tighter than a catch, so a loose ball is a scramble and not a formality
 };
@@ -461,7 +462,7 @@ export const RULES = {
   HALFTIME_MAX_OVERRUN: 2.5,  // longest a line may run past its estimate before the next one goes
   HALFTIME_REPLAY_MAX: 9,     // longest a line may be held up by the replay it is talking over
   STALL: 12,                  // a play still going after this long is whistled dead
-  STALL_KICK: 20,             // and a kick return
+  STALL_KICK: 16,             // and a kick return
   FINAL_HOLD: 2.6,            // seconds on the field with the word FINAL before the post-game screen
   FINAL_HOLD_OT: 7,           // longer after overtime, for the winning play and then the winner
   POSTGAME_GRACE: 0.8,        // and this long before a button works there: the last play had buttons in it
@@ -482,15 +483,6 @@ export const RULES = {
   // The CPU only tries one this far inside its kicker's range. A kick at the very edge of a
   // man's leg needs a perfect strike, and the computer is not that sure of itself.
   CPU_FG_MARGIN: 4,
-  PUNT_DISTANCE: 42,
-  PUNT_SPREAD: 14,         // yard-to-yard variation on a punt
-  TOUCHBACK_OUT: 20,       // where a touchback comes out to
-  KICKOFF_CATCH_Y: 8,     // where the returner fields it
-  KICKOFF_COVER_Y: 44,    // where the coverage team starts
-  KICKOFF_TEE_Y: 52,      // where the ball sits for the kick
-  KICK_APPROACH: 5,       // yards the kicker runs up
-  KICK_APPROACH_TIME: 0.85,
-  KICK_HANG: 1.35,        // seconds of hang time on the kick
   // Wedge blocking strength vs normal pass protection. Five blockers against a seven-man
   // coverage unit is a lot of leverage, so this has to be much weaker than it looks like it
   // should be. Swept over 30 kickoffs per setting:
@@ -498,10 +490,12 @@ export const RULES = {
   //   0.22 -> median 32yd, 3 stalls
   //   0.15 -> median 23yd, p90 44yd, 2 stalls, zero return touchdowns  <- here
   KICKOFF_BLOCK_SCALE: 0.15,
-  // How far side to side a kickoff can land. Fixed alignments with a fixed landing spot made
-  // every return play out identically (20 of 24 measured returns were the same 21.6 yards);
-  // varying WHERE the ball comes down is what makes each one a different problem to solve.
-  KICK_SPREAD: 22,
+  // And nobody is blocked for ever. A man held this long gets loose, and is not blocked again for a while. Without it the
+  // wall leaned on all seven at once and the whole crowd slid from one sideline to the other: one return in twenty ran
+  // past nine seconds, and some to the limit.
+  KICK_SHED: 1.1,
+  KICK_FREE: 2.2,
+  BIG_RETURN: 32,          // yards that make a return a big one
   // How often the booth reaches for a non-sequitur when the game has given it nothing. Gated
   // again by the oddity cooldown in announcer.js, so this is an upper bound, not a rate.
   ODDITY_CHANCE: 0.35,
@@ -583,6 +577,7 @@ export const BALL = {
   // 2 to 4 60%, and 4 or more 70%.
   OPEN_TIGHT: 2,
   OPEN_WIDE: 4,
+  KICK_CATCH: [0.99, 0.965], // of catching a kick, alone and with somebody on him
   CATCH_BASE: 0.97,       // base catch chance in the clear, before the depth penalty
   CATCH_CONTESTED: 0.6,   // when a defender is inside contest range
   CONTEST_RADIUS: 1.7,
@@ -648,6 +643,14 @@ export const PLAYAI = {
   // After the throw: only this many defenders go to the ball. The rest go to the MAN, so a catch
   // is met by somebody instead of seven people having jumped for it.
   HAWKS: 2,
+  KICK_LANE: 0.55,          // how much of his width a man covering a kick keeps while it is in the air
+  KICK_BACK: 28,            // and the last two men this far, in case he gets past everybody else
+  SETTLE: 6,                // yards out, the man under a kick starts to slow down for it
+  KICK_HALO: 7,             // and he pulls up this far short of the man under it until he has it
+  KICK_COMMIT: 7,           // ...which is when he is this close
+  KICK_SPLIT: 4,            // and they keep this far either side of him
+  KICK_LAST: 14,            // the last two men stay this far in front of the runner until he gets to them
+  LEAD_LOOK: 9,             // yards a lead blocker on a kick return looks round for somebody to hit
   BACK_LINE: 2.5,        // how far from the back of the endzone a receiver turns along it
   BALL_SPEED: 1.16,      // a receiver going to get a ball that is his
   BALL_REACT: 0.25,      // seconds before a defender turns to a throw
@@ -1080,10 +1083,7 @@ export const RATINGS = {
   ROUTE_SPEED: [0.94, 1.06],       // a crisp route-runner gets a small edge at the break
   // A return man's edge while he is actually bringing one back. Deliberately bigger than the route
   // bonus — returning IS his job, and a specialist has to be visibly better at it than the back.
-  RETURN_SPEED: [0.92, 1.12],
-  // Average yards a punt comes back, by returns rating. A punt is abstracted rather than played
-  // out, so this is where the rating reaches punts at all.
-  PUNT_RETURN: [2, 11],
+  RETURN_SPEED: [0.88, 1.01],
 
   // Roster generation
   STARS_PER_TEAM: [1, 2],
@@ -1411,6 +1411,56 @@ export const KICK = {
     SAMPLE: 4,              // kicks before anybody calls it a habit
     FROM: [55, 50, 45, 40, 35, 30],
   },
+};
+
+/**
+ * KICKOFFS AND PUNTS. The same gesture as a field goal, aimed at a spot on the ground. See game/boot.js for what the numbers
+ * do; the wind, the sway and the tap-or-hold rules are KICK's.
+ */
+export const BOOT = {
+  TEE: 40,                  // a kickoff is from here
+  // GREEN is the part of the field that is worth hitting, in yards short of the goal line, from and to.
+  // LET_GO: nobody tries to field one that comes down closer to the goal line than this.
+  KICKOFF: { REACH: [54, 70], HANG: 2.6, GREEN: [11, 1], TOUCHBACK: 30, OUT: 40, LET_GO: 0 },
+  PUNT: { REACH: [52, 68], HANG: 2.45, GREEN: [13, 4], TOUCHBACK: 20, OUT: null, LET_GO: 9 },
+  DEPTH: 13,                // the punter stands this far behind the line
+
+  FILL_TIME: 1.3,           // seconds to a full ring
+  CLEAN: 0.88,              // past this much of it he has swung too hard
+  SHORTEST: 0.18,           // of his reach, with next to nothing on the ring
+  BAND_MIN: 0.11,           // the green is never smaller than this
+  BAND_FULL: 0.16,          // and this when it is only "as far as you can"
+  SHANK_LOSS: 0.4,          // of the distance and the height, for the worst one there is
+  HOOK: 24,                 // and yards it goes sideways
+
+  HANG_MIN: 0.9,
+  HANG_CURVE: 2.4,          // a short one is a low one, so it gets there before the men covering it do
+  SHANK_HANG: 0.6,
+  APEX: 13,                 // yards up. Higher goes out of the top of the picture
+  APEX_MIN: 2,
+  WIND: 0.5,                // how much of KICK's wind it feels: it is up there longer
+  ROLL: [-3, 9],            // yards a punt nobody touches goes on after it lands
+  ROLL_TIME: 1.0,
+
+  SWAY: 3.4,                // yards either side
+  SWAY_PERIOD: 2.5,
+  STEER_SPEED: 17,          // yd/s the stick moves the target
+  EDGE: 1.5,                // and it stops this far outside the field
+
+  READY_BEAT: 0.7,          // the computer's pause before it goes
+  COVER_RUN: 0.55,          // the men covering a kickoff start running this long before the foot gets there
+  RUN_UP: 0.95,             // seconds from the press to the ball
+  SNAP_TIME: 0.5,           // back to the punter
+  PUNT_TIME: 0.8,           // the soonest he can get it away
+  BLOCK_TIME: 2.3,          // still holding it now, and they are on him
+  LATE: 1.9,                // a kickoff goes by itself now
+  CUT: 0.45,                // of the way through the flight, the picture goes to the man under it
+  RESULT_HOLD: 1.5,
+
+  CPU_POWER_ERR: 0.13,      // of the ring, at no skill
+  CPU_AIM_ERR: 7,
+  CPU_SPREAD: 12,
+  CPU_CORNER: 7,            // yards in from the sideline it aims, going for the corner
 };
 
 /**

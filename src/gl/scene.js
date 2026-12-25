@@ -545,10 +545,10 @@ export function createScene(quality) {
         if (ball.state === 'flight' && dt > 0) {
           trail.push({ x: bv.x, y: bv.y, z: bv.z, t: simT });
         }
-        if (flying && !o.cam && ball.vz !== undefined) {
+        if ((flying || ball.isKick) && !o.cam && ball.vz !== undefined) {
           // Where it is coming down. Everybody watching a pass wants to know that.
           const spot = landingSpot(ball);
-          if (spot && Number.isFinite(spot.x)) sprite(spot.x, spot.y, 0.03, 0.85 + Math.sin(simT * 12) * 0.08, [1.3, 1.2, 0.5], 0.5, 11, 1);
+          if (spot && Number.isFinite(spot.x)) sprite(spot.x, spot.y, 0.03, (ball.isKick ? 1.5 : 0.85) + Math.sin(simT * 12) * 0.08, [1.3, 1.2, 0.5], 0.5, 11, 1);
         }
       }
       trail = trail.filter((q) => simT - q.t < 0.24 && simT >= q.t);
@@ -580,7 +580,7 @@ export function createScene(quality) {
       emit(cam);
 
       // --- lines on the grass ----------------------------------------------------------------------
-      const show = ['presnap', 'live', 'dead', 'playcall'].includes(g.phase) && !o.cam;
+      const show = ['presnap', 'live', 'dead', 'playcall'].includes(g.phase) && !g.isKickoff && !o.cam;
       const fd = state.firstDownY != null && state.firstDownY < 100 ? state.firstDownY : -99;
       const lines = [show ? g.losY : -99, show ? fd : -99, g.phase === 'presnap' ? 1 : 0.6, 1];
 

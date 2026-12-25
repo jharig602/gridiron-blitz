@@ -1,4 +1,4 @@
-import { VIEW_W, VIEW_H, FIELD, HIT, BALL, RULES, PLAYAI, SIM, MOVE, FIRE, CELEB, SQUAD, SEASON, KICK, SPRITE, COMMENTARY, CATCHUP, LATE, MOVES, WEATHER, DAILY, GAUNTLET, STADIUM } from './tuning.js';
+import { VIEW_W, VIEW_H, FIELD, HIT, BALL, RULES, PLAYAI, SIM, MOVE, FIRE, CELEB, SQUAD, SEASON, KICK, SPRITE, COMMENTARY, CATCHUP, LATE, MOVES, BOOT, FUMBLE, WEATHER, DAILY, GAUNTLET, STADIUM } from './tuning.js';
 import { clamp } from './core/mathx.js';
 import { stream } from './core/rng.js';
 import { createLoop } from './core/loop.js';
@@ -35,7 +35,7 @@ import { makeBall, attachTo, throwTo, pitchTo, shakeLoose, killBall, updateBall,
 import {
   offenseSpots, defenseSpots,
   OFFENSE_SET, DEFENSE_SET, FG_SET, FG_BLOCK_SET,
-  KICK_SET, RETURN_SET, KICK_WALL_COUNT,
+  KICKOFF_SET, KICKOFF_RETURN_SET, PUNT_SET, PUNT_RETURN_SET, RETURN_WALL, KICK_SLOT,
   CATEGORIES, DEF_CATEGORIES, playsIn, defPlaysIn, PLAYS, DEF_PLAYS,
 } from './game/formations.js';
 import {
@@ -43,7 +43,7 @@ import {
   tickClock, tickPlayClock, toGo, applyBoundary, quarterExpiring, toHash, chargeRunoff,
   startOvertime, overtimeOver, overtimeMove, nextScoreWins, clockMatters,
 } from './game/playstate.js';
-import { makeBrain, driveOffense, assignRoutes, assignBlocks } from './game/offense.js';
+import { makeBrain, driveOffense, assignRoutes, assignBlocks, shedBlocks } from './game/offense.js';
 import { makeDefBrain, driveDefense, assignDefense, assignZones } from './game/defense.js';
 import { drawHud, drawBooth } from './ui/hud.js';
 import { createOpening, stepOpening, openingCam, drawOpening } from './ui/opening.js';
@@ -77,10 +77,11 @@ import {
   planKick, rollWind, swayAt, strike, stepBall, judgeCrossing, cpuKick, rangeOf, GOAL_X, GOAL_Y,
   claimFor, jinxed,
 } from './game/kicking.js';
+import { planBoot, landing, bootAt, pullOf, outcomeOf, cpuBoot } from './game/boot.js';
 import {
   loadSettings, getSettings, forcedSky, crowdVolume, headScale, everyoneOnFire, quarterSeconds, cpuSpeedScale, mutatorLine, autoplayOn, catchUpOn,
 } from './game/settings.js';
-import { applyRatings, bestReturner, returnSpeedOf, puntReturnYards } from './data/ratings.js';
+import { applyRatings, bestReturner, returnSpeedOf } from './data/ratings.js';
 import { createSquad, activePlayer, chooseLineup, endOfPlay, chargeExertion, chargeWind, fatigueMult, rollInjury, stateOf, takeEvents, squadReport, nextManUp, lostToday } from './game/squad.js';
 import * as arcade from './arcade/index.js';
 import { current as gauntletRun, start as startGauntlet, unlockedGhosts } from './arcade/gauntlet.js';
@@ -1157,7 +1158,6 @@ function updateOpening(dt) {
   wrapUp();
   say('KICKOFF!', 1.4);
   audio.whistle();
-  call('kickoff', null, { t: state.game.possession });
 }
 
 /** The post-game screen: who won, the numbers, the booth's last word, and what to do next. */
@@ -2058,9 +2058,6 @@ function update(dt) {
     case 'playcall':
       updatePlayCall(dt);
       break;
-    case 'kickoff':
-      updateKickoffApproach(dt);
-      break;
     case 'presnap':
       updatePresnap(dt);
       break;
@@ -2130,8 +2127,7 @@ function update(dt) {
  * defense. Chosen here rather than in touch.js so it follows game state, not input state.
  */
 function updateTouchLayout(g) {
-  // Nothing to press while the kicker is running up.
-  if (g.phase === 'playcall' || g.phase === 'kickoff') setTouchLayout('none');
+  if (g.phase === 'playcall') setTouchLayout('none');
   else if (g.phase === 'halftime' || g.phase === 'overtime') setTouchLayout('presnap');
   // A SNAP button is for whoever has the ball to snap.
   else if (g.phase === 'pat') setTouchLayout(state.pat?.human && state.pat.slot === 0 && state.pat.stage !== 'flight' ? 'kick' : 'none');
@@ -2447,7 +2443,8 @@ function updateLive(dt, frozen = false) {
   // One coordinated pass over the whole line before anyone moves, so blockers don't all
   // converge on the same rusher and leave a free runner at the quarterback.
   const qbNow = state.offense.find((o) => o.role === 'QB');
-  assignBlocks(state.offense, state.defense, ball.carrier || qbNow || { x: g.ballX, y: g.losY });
+  if (g.isKickoff) shedBlocks(state.defense, dt);
+  assignBlocks(state.offense, state.defense, ball.carrier || (g.isKickoff ? UNDER_IT : qbNow) || { x: g.ballX, y: g.losY }, g.isKickoff);
   // The same one-coordinated-pass treatment for the secondary. Zone defenders choosing their
   // own man independently leaves receivers uncovered — see assignZones().
   assignZones(state.defense, state.eligibles, g, g.defCall);
@@ -2465,7 +2462,9 @@ function updateLive(dt, frozen = false) {
     e.cpu = !seat;
     if (e.cpu && cpuSpeed !== 1) e.slow *= cpuSpeed;
     // In AUTOPLAY the AI's pad is computed for the human's man too, and blended in humanPad().
-    const ai = seat && autoplayOn() ? driveOffense(e, ctxOff) : null;
+    // Nor does anybody have to run to get under a kick himself, unless he wants to.
+    const under = seat && ball.isKick && ball.intendedFor === e;
+    const ai = seat && (autoplayOn() || under) ? driveOffense(e, ctxOff) : null;
     const p = seat ? drive(e, seat, ai) : e.lateAim && frozen ? badIntentions(e) : driveOffense(e, ctxOff);
     updatePlayer(e, p, dt);
     if (seat) consumeEdges(pad(seat.slot));
@@ -2511,7 +2510,7 @@ function updateLive(dt, frozen = false) {
   }
 
   // --- camera ----------------------------------------------------------------------------
-  const focus = ball.state === 'carried' && ball.carrier ? ball.carrier : ball.state === 'flight' ? ball : state.player;
+  const focus = ball.state === 'carried' && ball.carrier ? ball.carrier : ball.state !== 'flight' ? state.player : ball.isKick ? UNDER_IT : ball;
   state.cam.follow(focus, dt);
 
   if (!frozen) narratePlay();
@@ -2539,7 +2538,7 @@ function simulateBodies(dt, lineup = false) {
     }
     updateViewFx(e, dt);
   }
-  state.cam.follow(state.player, dt);
+  state.cam.follow(state.pat?.active && state.pat.boot ? state.pat.kicker : state.player, dt);
   return lineup ? set === state.entities.length : true;
 }
 
@@ -2801,7 +2800,7 @@ const ctrlPad = {};
  */
 function humanPad(p, seat, ai) {
   Object.assign(ctrlPad, p);
-  if (ai && autoplayOn()) {
+  if (ai && (autoplayOn() || p.mag < 0.2)) {
     ctrlPad.moveX = ai.moveX;
     ctrlPad.moveY = ai.moveY;
     ctrlPad.mag = ai.mag;
@@ -3050,11 +3049,11 @@ function handleBallEvent(ev) {
       // rules increments the down on a drive that hasn't started and leaves isKickoff set,
       // which strands the play until the stall valve fires.
       if (g.isKickoff) {
-        g.isKickoff = false;
-        audio.whistle();
-        say('TOUCHBACK', 1.1);
-        newDrive(g, g.possession, Math.max(RULES.KICKOFF_CATCH_Y, ev.y));
-        beginPlayCall();
+        // A kickoff on the ground is anybody's. A punt nobody wanted is just down.
+        if (g.kick === 'PUNT') { say('DOWNED', 1.1); endReturn(ev.y, ev.x); } else {
+          say('IT IS A LIVE BALL!', 1.2);
+          shakeLoose(state.ball, ev.x, ev.y, 0.2, (rand() - 0.5) * 6, -2 - rand() * 4, 6);
+        }
         break;
       }
       say(ev.brokenUpBy ? 'BROKEN UP!' : 'INCOMPLETE', 1.0);
@@ -3167,7 +3166,7 @@ function handleHitEvent(ev) {
   const ball = state.ball;
   if (ball.carrier === ev.victim && ev.hitter.team !== ev.victim.team) state.tackler = ev.hitter;
   if (ball.state === 'carried' && ball.carrier === ev.victim && !state.game.clockPlay) {
-    if (rand() < fumbleChance(ev.victim, ev.force)) {
+    if (rand() < fumbleChance(ev.victim, ev.force) * (state.game.isKickoff ? FUMBLE.KICK : 1)) {
       shakeLoose(ball, ev.victim.x, ev.victim.y, ev.victim.z + 1, ev.victim.vx * 0.4 + (rand() - 0.5) * 8, ev.victim.vy * 0.4 + (rand() - 0.5) * 8, 6);
       say('FUMBLE!', 1.6);
       call('fumble', ev.victim, { by: ev.hitter });
@@ -3307,15 +3306,10 @@ function checkPlayEnd() {
     }
     // A kick return ends where he goes down: that spot becomes 1st and 30.
     if (g.isKickoff && (c.state === 'down' || c.x < 0.2 || c.x > FIELD.WIDTH - 0.2)) {
-      g.isKickoff = false;
-      audio.whistle();
-      newDrive(g, g.possession, clamp(c.y, 1, 99));
-      // On the hash, like every other spot — a kick return ending near a sideline still starts
-      // the drive between the hashes. This was the one spot that bypassed toHash().
-      g.ballX = toHash(c.x);
-      say('RETURN', 1.0);
-      call(c.y > RULES.KICKOFF_CATCH_Y + 35 ? 'bigreturn' : 'returned', c, { by: tacklerOf(c), gain: c.y - RULES.KICKOFF_CATCH_Y });
-      beginPlayCall();
+      const gain = c.y - g.fieldedY;
+      if (gain >= RULES.BIG_RETURN) say(`${Math.round(gain)}-YARD RETURN!`, 1.5);
+      call(gain >= RULES.BIG_RETURN ? 'bigreturn' : 'returned', c, { by: tacklerOf(c), gain });
+      endReturn(c.y, c.x);
       return;
     }
 
@@ -3362,7 +3356,7 @@ function checkPlayEnd() {
 
   // A loose ball that stops moving with nobody on it.
   if (ball.state === 'loose' && ball.looseT > 3.5) {
-    endPlay('fumble-dead', ball.y, ball.x);
+    if (g.isKickoff) endReturn(ball.y, ball.x); else endPlay('fumble-dead', ball.y, ball.x);
   }
 
   // Safety valve. A play this long is a bug, so complain loudly rather than papering over it. A kick
@@ -3374,7 +3368,7 @@ function checkPlayEnd() {
       possession: g.possession,
       play: g.playCall && g.playCall.id,
     });
-    endPlay('tackle', ball.y, ball.x);
+    if (g.isKickoff) endReturn(ball.y, ball.x); else endPlay('tackle', ball.y, ball.x);
   }
 }
 
@@ -3434,50 +3428,14 @@ function startPat() {
 
 // ---------------------------------------------------------------------------------------------
 // Special teams. The original design ruled out punts and field goals; the play-call menu asked
-// for a third category, and an empty category is not a category. A punt stays one button; a field
-// goal is the lined-up play in `beginKick`.
+// for a third category, and an empty category is not a category. A field
+// goal is the lined-up play in `beginKick`, and a punt or a kickoff the one in `beginBoot`.
 // ---------------------------------------------------------------------------------------------
 
 /** A field goal from wherever the drive stalled. The distance is honest: line, hold, end zone. */
 function startFieldGoal() {
   beginKick('fg');
   say(`${Math.round(state.pat.plan.distance)}-YARD ATTEMPT`, 1.4);
-}
-
-/**
- * A punt. No meter and no block — you are giving the ball away on purpose, and making the
- * player execute a minigame to do the boring thing is punishment, not gameplay.
- */
-function startPunt() {
-  const g = state.game;
-  const dist = RULES.PUNT_DISTANCE + (rand() - 0.5) * RULES.PUNT_SPREAD;
-  const landing = clamp(g.losY + dist, 0, 100);
-
-  say('PUNT!', 1.4);
-  call('punt', null, { t: g.possession });
-  brain.observePunt(g.possession);
-  audio.thud(7);
-  audio.whoosh(420, 900, 0.1, 0.4);
-
-  // THE RETURN. A punt is abstracted rather than played out, so the receiving team's return man
-  // reaches it as yardage: a good one brings it back further, and every team is no longer the
-  // same on punts. Clamped so a return can never carry the ball back past where it was kicked.
-  const receivingTeam = 1 - g.possession;
-  const returnMan = bestReturner(
-    rosterFor(matchup[receivingTeam]).players.filter((p) => RETURN_ROLES.has(p.role))
-  );
-  const back = landing >= 99.5 ? 0 : Math.min(puntReturnYards(returnMan, rand), landing - g.losY - 1);
-
-  // Inside the endzone is a touchback out to the standard spot.
-  if (landing >= 99.5) {
-    turnover(g, 100 - RULES.TOUCHBACK_OUT, FIELD.WIDTH / 2);
-  } else {
-    turnover(g, Math.max(g.losY + 1, landing - back), g.ballX);
-    if (back >= 12) say(`${back}-YARD RETURN!`, 1.5);
-  }
-  douse(1 - g.possession, 'offense');
-  g.lastResult = 'punt';
-  beginPlayCall();
 }
 
 /**
@@ -3490,6 +3448,7 @@ function startPunt() {
  */
 function beginKick(kind) {
   const g = state.game;
+  g.isKickoff = false;
   const team = g.possession;
   setupPlay(FG_SET, FG_BLOCK_SET);
 
@@ -3644,10 +3603,11 @@ function updatePat(dt) {
     if (pk.human) {
       // A finger moves it as far as the finger moved, on the screen, at the posts.
       const drag = pk.slot === 0 ? consumeAimDrag() : 0;
-      const yards = drag ? drag / (state.cam.project(pk.aimX, GOAL_Y, STADIUM.CROSSBAR_Z).s || 12) : 0;
-      pk.steer = clamp(pk.steer + p.moveX * KICK.STEER_SPEED * dt + yards, -KICK.STEER_MAX, KICK.STEER_MAX);
+      const yards = drag ? drag / ((pk.boot ? state.cam.project(pk.aimX, pk.landY) : state.cam.project(pk.aimX, GOAL_Y, STADIUM.CROSSBAR_Z)).s || 12) : 0;
+      const [lo, hi] = pk.boot ? [-BOOT.EDGE - pk.holdX, FIELD.WIDTH + BOOT.EDGE - pk.holdX] : [-KICK.STEER_MAX, KICK.STEER_MAX];
+      pk.steer = clamp(pk.steer + p.moveX * (pk.boot ? BOOT.STEER_SPEED : KICK.STEER_SPEED) * dt + yards, lo, hi);
     }
-    pk.aimX = GOAL_X + pk.steer + swayAt(pk.plan, pk.swayT, pk.fill);
+    pk.aimX = (pk.boot ? pk.holdX : GOAL_X) + pk.steer + swayAt(pk.plan, pk.swayT, pk.fill);
   }
 
   switch (pk.stage) {
@@ -3661,21 +3621,21 @@ function updatePat(dt) {
     }
     case 'ready': {
       simulateBodies(dt, false);
-      if (pressed || (!pk.human && pk.stageT >= KICK.READY_BEAT && (!pk.jinx || boothQuiet(0) || pk.stageT > KICK.JINX.WAIT))) startKickSnap(pk);
+      if (pressed || (!pk.human && pk.stageT >= (pk.boot ? BOOT.READY_BEAT : KICK.READY_BEAT) && (!pk.jinx || boothQuiet(0) || pk.stageT > KICK.JINX.WAIT))) startKickSnap(pk);
       else if (pk.stageT > KICK.IDLE_LIMIT) {
         // Nobody pressed. The snap goes anyway, and the computer kicks it — a ring released the
         // instant it starts would be a dud the player never chose.
         pk.human = false;
-        pk.cpu = cpuKick(pk.plan, pk.wind, kickSkill(pk.spec), rand);
+        pk.cpu = pk.boot ? cpuBoot(pk.plan, kickSkill(pk.spec), rand) : cpuKick(pk.plan, pk.wind, kickSkill(pk.spec), rand);
         startKickSnap(pk);
       }
       return;
     }
     case 'snap':
-      updateKickSnap(pk, dt, down, pressed);
+      (pk.boot ? updateBootSnap : updateKickSnap)(pk, dt, down, pressed);
       return;
     case 'flight':
-      updateKickFlight(pk, dt);
+      (pk.boot ? updateBootFlight : updateKickFlight)(pk, dt);
       return;
   }
 }
@@ -3929,7 +3889,10 @@ function finishKick(pk) {
 
 
 // ---------------------------------------------------------------------------------------------
-// Kickoff — presented as the return, which is the part worth playing.
+// KICKOFFS AND PUNTS. Kicked like a field goal, at a spot on the ground instead of at the posts, seen from behind the man
+// kicking it; then the picture cuts to the man under it, the field turns round, and it is an ordinary live ball. The numbers
+// are game/boot.js and BOOT. Both use the 'pat' phase and `state.pat`, with `pk.boot` set, so the HUD, the touch buttons,
+// the crowd and the wind treat them as the kicks they are.
 // ---------------------------------------------------------------------------------------------
 
 /**
@@ -3945,174 +3908,334 @@ function startKickoff(kickingTeam) {
   const g = state.game;
   if (resolveQuarterBoundary() || overtimeSettled(1 - kickingTeam)) return;
   overtimeMove(g, 1 - kickingTeam);
-  const receiving = 1 - kickingTeam;
-  call('kickoff', null, { t: receiving });
-  newDrive(g, receiving, RULES.KICKOFF_CATCH_Y);
-  setupPlay();
-
-  // --- return team: returner deep, a five-man wall in front of him -------------------------
-  //
-  // Both units use fixed alignments (formations.js KICK_SET / RETURN_SET) rather than the
-  // random scatter this used to do. Randomly placed cover men either landed on top of the
-  // returner or left a clear lane, so a kickoff was a tackle at the catch or an untouched
-  // touchdown, never an actual return.
-  // WHO FIELDS IT is a rating, not a position. This used to be `eligibles[0]` — always the
-  // halfback, in every game, on every kick.
-  //
-  // The specialist is picked from the WHOLE roster, so he may be a corner or a safety who has no
-  // business in an offensive formation, and he is painted into the deep slot for the return only.
-  // At the whistle the next `setupPlay()` repaints that slot from the depth chart as normal, so
-  // nothing leaks into scrimmage downs.
-  const returner = state.eligibles[0] || state.offense[4];
-  const squadFor = rosterFor(matchup[receiving]).players;
-  const specialist = bestReturner(squadFor.filter((p) => RETURN_ROLES.has(p.role)));
-  if (returner && specialist) {
-    paint(returner, receiving, 'offense', 4, specialist);
-    // Label him by what he ACTUALLY plays, or the HUD calls a cornerback a running back because
-    // he is standing in the running back's formation slot. Safe to write: the next setupPlay()
-    // resets every role from the formation, so it cannot leak into a scrimmage down.
-    returner.role = specialist.role;
-  }
-
-  // Where this particular kick is going. Fixed alignments alone made every kickoff play out
-  // IDENTICALLY — 20 of 24 measured returns came back at exactly 21.6 yards, because nothing
-  // about the situation varied. Varying the landing spot is what makes each return a different
-  // problem; the alignments themselves stay disciplined so no seams open up.
-  const aimX = clamp(FIELD.WIDTH / 2 + (rand() - 0.5) * RULES.KICK_SPREAD, 8, FIELD.WIDTH - 8);
-  const mid = FIELD.WIDTH / 2;
-  // Small per-man jitter on top of the alignment: enough that blockers and cover men don't meet
-  // in the same place twice, not enough to leave a lane open.
-  const jit = (amt) => (rand() - 0.5) * amt;
-
-  // Wall assignments go to the men nearest the returner first, so the five who block are the
-  // five actually in front of him — see KICK_WALL_COUNT for why it is five and not six.
-  const wall = state.offense.filter((e) => e !== returner).slice(0, KICK_WALL_COUNT);
-
-  let ri = 1;
-  for (const e of state.offense) {
-    e.route = null;
-    e.coverTarget = null;
-    if (e === returner) {
-      // He sets up under the kick, so the return starts wherever the ball is going.
-      e.assignment = 'carry';
-      e.x = aimX;
-      e.y = RULES.KICKOFF_CATCH_Y;
-    } else {
-      const spot = RETURN_SET[ri++] || { dx: 0, ahead: 10 };
-      e.assignment = wall.includes(e) ? 'block' : 'route';
-      e.blockTarget = null;
-      // The wall forms in front of the RETURNER, not the middle of the field.
-      e.x = clamp(aimX + spot.dx + jit(2.4), 3, FIELD.WIDTH - 3);
-      e.y = RULES.KICKOFF_CATCH_Y + (spot.ahead ?? 10) + jit(2);
-    }
-    e.homeX = e.x;
-    e.homeY = e.y;
-  }
-
-  // --- coverage team: spread evenly across the width, no seams ------------------------------
-  let ki = 0;
-  for (const d of state.defense) {
-    const spot = KICK_SET[ki++] || { dx: 0 };
-    d.assignment = 'rush';
-    d.coverTarget = null;
-    d.x = clamp(mid + spot.dx + jit(2.6), 2, FIELD.WIDTH - 2);
-    d.y = RULES.KICKOFF_COVER_Y + jit(2.4);
-    d.homeX = d.x;
-    d.homeY = d.y;
-    d.rushDelay = 0;
-  }
-  for (const e of state.entities) {
-    e.px = e.x;
-    e.py = e.y;
-    e.dx = e.x;
-    e.dy = e.y;
-  }
-
-  // The KICKER: one of the coverage team stands over the ball at the tee, downfield of the
-  // returner. The camera sits behind the returner looking that way, so you actually watch him
-  // run up and boot it — and the ball then flies toward the camera rather than appearing
-  // already in the air.
-  const kicker = state.defense[0];
-  kicker.x = FIELD.WIDTH / 2;
-  kicker.y = RULES.KICKOFF_TEE_Y + RULES.KICK_APPROACH;
-  kicker.homeX = kicker.x;
-  kicker.homeY = kicker.y;
-  kicker.px = kicker.x;
-  kicker.py = kicker.y;
-  kicker.dx = kicker.x;
-  kicker.dy = kicker.y;
-  state.kicker = kicker;
-
-  // Ball waits on the tee until he gets there.
-  const b = state.ball;
-  b.state = 'tee';
-  b.carrier = null;
-  b.thrownBy = null;
-  b.intendedFor = returner;
-  b.lateral = false;
-  b.team = receiving;
-  b.x = FIELD.WIDTH / 2;
-  b.y = RULES.KICKOFF_TEE_Y;
-  b.z = 0.35;
-  b.vx = b.vy = b.vz = 0;
-  b.px = b.x;
-  b.py = b.y;
-  b.dx = b.x;
-  b.dy = b.y;
-  b.dz = b.z;
-
-  g.isKickoff = true;
-  g.phase = 'kickoff';
-  g.phaseT = 0;
-  seedSeats(returner, (s) => receiving !== s.team);
-  say('KICKOFF!', 1.4);
+  newDrive(g, kickingTeam, BOOT.TEE);
+  beginBoot('KICKOFF');
   audio.whistle();
 }
 
-/** The run-up. Holds everyone still while the kicker closes on the tee, then launches it. */
-function updateKickoffApproach(dt) {
+function startPunt() {
+  beginBoot('PUNT');
+  call('punt', null, { t: state.game.possession });
+}
+
+/**
+ * Who is out there on a kick. Coverage is the kicking side's defense and the return team is the other side's offense, but
+ * for the two men it is about, and a quarterback, who has no business in front of eleven men with a running start.
+ *
+ * WHO FIELDS IT is a rating, not a position, picked from the WHOLE roster. The next `setupPlay()` repaints everybody from
+ * the depth chart, so nothing leaks into scrimmage downs.
+ */
+function dressKick(team, kickers, receivers) {
+  const other = 1 - team;
+  kickers.forEach((e, i) => {
+    paint(e, team, 'defense', i, i === KICK_SLOT ? kickerFor(matchup[team]) : undefined);
+    e.role = i === KICK_SLOT ? 'K' : e.roster?.role || 'LB';
+  });
+  const squad = rosterFor(matchup[other]).players;
+  receivers.forEach((e, i) => {
+    if (i === KICK_SLOT) paint(e, other, 'offense', i, bestReturner(squad.filter((p) => RETURN_ROLES.has(p.role))) || undefined);
+    else if (i === 3) paint(e, other, 'defense', 2);
+    else paint(e, other, 'offense', i);
+    e.role = e.roster?.role || 'WR';
+  });
+}
+
+function beginBoot(kind) {
   const g = state.game;
-  const b = state.ball;
-  const k = state.kicker;
+  const team = g.possession;
+  const kickoff = kind === 'KICKOFF';
+  g.isKickoff = false;
+  g.pendingTurnover = false;
+  setupPlay(kickoff ? KICKOFF_SET : PUNT_SET, kickoff ? KICKOFF_RETURN_SET : PUNT_RETURN_SET);
+  dressKick(team, state.offense, state.defense);
+  for (const e of state.offense) e.restFacing = 0;
+  for (const e of state.defense) e.restFacing = Math.PI;
 
-  for (const e of state.entities) beginStep(e);
+  const kicker = state.offense[KICK_SLOT];
+  const spec = kickerFor(matchup[team]);
+  const holdX = g.ballX;
+  const holdY = kickoff ? g.losY : Math.max(FIELD.Y_MIN + 2, g.losY - BOOT.DEPTH);
+  if (kickoff) { if (spec.foot === 'L') kicker.homeX = 2 * holdX - kicker.homeX; } else kicker.homeY = holdY;
+  const wind = rollWind(rand, windiness());
+  const plan = planBoot(kind, spec, holdX, holdY, wind);
+  // Deep enough for the best this man can do, and no deeper than the goal line.
+  const deep = state.defense[KICK_SLOT];
+  deep.homeY = Math.min(kickoff ? 95 : 93, landing(plan, holdX, BOOT.CLEAN).y - 2);
 
-  if (k) {
-    // Walk him onto the ball over the approach window.
-    const t = clamp(g.phaseT / RULES.KICK_APPROACH_TIME, 0, 1);
-    k.py = k.y;
-    k.y = RULES.KICKOFF_TEE_Y + RULES.KICK_APPROACH * (1 - t);
-    k.speed = RULES.KICK_APPROACH / RULES.KICK_APPROACH_TIME;
-    k.animT += k.speed * dt * 0.42;
+  const seat = seatOfTeam(team);
+  state.pat = {
+    active: true, boot: true, kind, team, slot: seat ? seat.slot : -1,
+    human: !!seat && !state.autopilot && !autoplayOn(),
+    stage: kickoff ? 'ready' : 'lineup', t: 0, stageT: 0, setT: 0,
+    spec, plan, wind, kicker, holder: null, losY: g.losY, holdX, holdY,
+    // The target: `aimX` across, and `landY` down the field, which is wherever the ring says.
+    steer: 0, swayT: rand() * 10, aimX: holdX, landY: landing(plan, holdX, plan.need + plan.band / 2).y,
+    pressT: 0, fill: 0, released: null, aimAtRelease: holdX, strikeAt: null, prevDown: true, cpu: null,
+    fb: null, land: null, fate: null, flightT: 0, told: false, verdict: null, snapFrom: null,
+  };
+  if (!state.pat.human) state.pat.cpu = cpuBoot(plan, kickSkill(spec), rand);
+
+  for (const s of state.seats) if (s.active && s.team === team) s.player = kicker;
+  state.player = state.seats[0].player;
+  // It is forty yards from the huddle to where he waits, so he did not go to the huddle.
+  Object.assign(deep, { x: deep.homeX, px: deep.homeX, dx: deep.homeX, y: deep.homeY, py: deep.homeY, dy: deep.homeY });
+  if (kickoff) {
+    // Everybody is where he belongs already, and the ball is on the tee.
+    for (const e of state.entities) {
+      const x = e.homeX + (e === kicker || e === deep ? 0 : (rand() - 0.5) * 3);
+      Object.assign(e, { x, px: x, dx: x, y: e.homeY, py: e.homeY, dy: e.homeY });
+    }
+    Object.assign(state.ball, { state: 'kicked', carrier: null, spotted: false, spotHolder: null, kickPose: 'tee' });
+    for (let i = 0; i < 2; i++) placeBall(holdX, holdY, KICK.TEE_Z);
+  }
+  // Behind the kicker, whoever is watching.
+  state.cam.snapTo(kickoff ? kicker : { x: kicker.homeX, y: kicker.homeY });
+  g.phase = 'pat';
+  g.phaseT = 0;
+  consumeAimDrag();
+}
+
+/** From the press to the foot. */
+function updateBootSnap(pk, dt, down, pressed) {
+  pk.pressT += dt;
+  const t = pk.pressT;
+  const punt = pk.kind === 'PUNT';
+  if (pk.released == null) {
+    pk.fill = Math.min(1, t / BOOT.FILL_TIME);
+    if (pk.human && !down && pk.fill < KICK.TAP) pk.tapped = true;
+    const letGo = !pk.human ? pk.fill >= pk.cpu.fill : (pk.tapped ? pressed : !down) || (!punt && t >= BOOT.LATE);
+    if (letGo) {
+      pk.released = pk.fill;
+      pk.aimAtRelease = pk.human ? pk.aimX : pk.cpu.aim;
+      pk.strikeAt = Math.max(t, punt ? BOOT.PUNT_TIME : BOOT.RUN_UP);
+    }
+  }
+  pk.landY = landing(pk.plan, pk.aimX, pk.released ?? pk.fill).y;
+
+  const ball = state.ball;
+  if (punt) {
+    const k = Math.min(1, t / BOOT.SNAP_TIME);
+    const f = pk.snapFrom;
+    placeBall(lerpN(f.x, pk.holdX, k), lerpN(f.y, pk.holdY + 0.45, k), lerpN(f.z, 1.1, k) + Math.sin(Math.PI * k) * 0.8);
+    if (k < 1) ball.spin += dt * 30;
+    else ball.kickPose = null;
+  } else {
+    placeBall(pk.holdX, pk.holdY, KICK.TEE_Z);
+    ball.kickPose = 'tee';
   }
 
-  state.cam.follow(state.player, dt);
-  state.cam.updateShake(dt);
+  const foot = pk.spec.foot === 'L' ? 1 : -1;
+  // When the foot will get there, or before he has let go, when it should.
+  const strike = pk.strikeAt ?? Math.max(BOOT.RUN_UP, (pk.plan.need + pk.plan.band / 2) * BOOT.FILL_TIME);
+  const lunge = punt && t > BOOT.BLOCK_TIME - 0.6;
+  for (const e of state.entities) {
+    beginStep(e);
+    e.slow = 1;
+    const i = (state.offense.includes(e) ? state.offense : state.defense).indexOf(e);
+    if (e === pk.kicker) {
+      if (!punt) steerBody(e, pk.holdX + foot * 0.5, pk.holdY - 0.45, dt, 0.62);
+      else if (pk.strikeAt != null) steerBody(e, pk.holdX + foot * 0.3, pk.holdY + 0.4, dt, 0.4);
+      else updatePlayer(e, NULL_PAD, dt);
+    } else if (!punt && i !== 3 && state.offense.includes(e) && strike - t < BOOT.COVER_RUN) steerBody(e, e.x, Math.max(e.y, pk.holdY - 0.5), dt, 1, true);
+    else if (!punt || i === KICK_SLOT) updatePlayer(e, NULL_PAD, dt);
+    // The two wide men go at the snap, and the two across from them go with them.
+    else if (i >= 5) steerBody(e, e.homeX, e.y + 12, dt, 0.45);
+    else if (state.defense.includes(e)) {
+      if (lunge && i === (foot < 0 ? 2 : 3)) steerBody(e, pk.holdX, pk.holdY + 0.6, dt, 1.25, true);
+      else steerBody(e, lerpN(e.homeX, pk.holdX, 0.25), pk.losY + 0.2, dt, 0.5);
+    } else updatePlayer(e, NULL_PAD, dt);
+    updateViewFx(e, dt);
+  }
+  state.cam.follow(pk.kicker, dt);
 
-  if (g.phaseT < RULES.KICK_APPROACH_TIME) return;
+  if (pk.strikeAt != null && t >= pk.strikeAt) { bootIt(pk); return; }
+  if (punt && t >= BOOT.BLOCK_TIME) blockPunt(pk);
+}
 
-  // CONTACT. Launch it back toward the returner.
-  const returner = b.intendedFor;
-  const T = RULES.KICK_HANG;
-  b.state = 'flight';
-  // Marks this as a kick, not a pass: the coverage team cannot pick it out of the air. See
-  // tryCatch() in ball.js. Cleared the moment anybody takes possession.
-  b.isKick = true;
-  b.originX = b.x;
-  b.originY = b.y;
-  b.flightT = 0;
-  b.z = 0.4;
-  const targetY = returner ? returner.y : RULES.KICKOFF_CATCH_Y;
-  b.vx = ((returner ? returner.x : FIELD.WIDTH / 2) - b.x) / T;
-  b.vy = (targetY - b.y) / T;
-  b.vz = (1.6 - b.z) / T + (BALL.GRAVITY * T) / 2;
-
-  audio.thud(9);
+/** It is away. */
+function bootIt(pk) {
+  pk.land = landing(pk.plan, pk.aimAtRelease, pk.released);
+  pk.fate = outcomeOf(pk.plan, pk.land, rand);
+  if (pk.kicker) pk.kicker.kickPoseT = SPRITE.KICK_POSE_TIME;
+  state.ball.kickPose = 'flight';
+  // Whoever can get to it first, and it is the returner's if he is close.
+  let bd = Infinity;
+  state.defense.forEach((e, i) => {
+    const d = Math.hypot(e.x - pk.land.x, e.y - pk.land.y) - (i === KICK_SLOT ? 12 : 0);
+    if (d < bd) { bd = d; pk.fielder = i; }
+  });
+  audio.thud(8);
+  audio.whoosh(300, 780, 0.09, 0.35);
   audio.swell(0.8);
   state.cam.addShake(3);
+  const punt = pk.kind === 'PUNT';
+  if (punt) { brain.observePunt(pk.team); douse(pk.team, 'offense'); }
+  const kick = pk.land.carry - (punt ? BOOT.DEPTH : 0);
+  if (pk.land.shank > 0.35) { say('SHANKED IT!', 1.4); call('shank', pk.kicker, { t: pk.team, kick }); } else if (punt) call('punted', null, { t: pk.team, kick });
+  else call('kickoff', null, { t: 1 - pk.team });
+  toKickStage(pk, 'flight');
+}
+
+/** He had it too long. */
+function blockPunt(pk) {
+  brain.observePunt(pk.team);
+  douse(pk.team, 'offense');
+  pk.fate = { what: 'blocked', at: clamp(100 - pk.holdY, 1, 99), x: pk.holdX, t: 0 };
+  pk.fb = { x: pk.holdX, y: pk.holdY + 0.6, z: 1, vx: (rand() - 0.5) * 7, vy: -1 - rand() * 3, vz: 6 };
+  state.ball.kickPose = 'flight';
+  state.cam.addShake(9);
+  audio.thud(10);
+  toKickStage(pk, 'flight');
+}
+
+function updateBootFlight(pk, dt) {
+  pk.flightT += dt;
+  const t = pk.flightT;
+  const { land, fate } = pk;
+  state.ball.spin += dt * 16;
+  if (fate.what === 'blocked') {
+    const b = pk.fb;
+    stepBall(b, dt);
+    if (b.z < 0) { b.z = 0; b.vz = Math.abs(b.vz) * 0.4; b.vx *= 0.6; b.vy *= 0.6; }
+    placeBall(b.x, b.y, b.z);
+  } else if (t <= land.hang) {
+    const p = bootAt(pk.plan, land, t);
+    placeBall(p.x, p.y, p.z);
+  } else {
+    // On the ground: a hop or two and it is where it is going.
+    const k = Math.min(1, (t - land.hang) / BOOT.ROLL_TIME);
+    const on = fate.what === 'out' || !fate.y ? land.y + 4 : fate.what === 'touchback' && !fate.rolled ? land.y + 3 : fate.y;
+    placeBall(land.x, lerpN(land.y, on, 1 - (1 - k) ** 2), Math.abs(Math.sin(k * Math.PI * 3)) * 1.3 * (1 - k));
+  }
+
+  // The coverage goes down the field, the wall drops back to where it will be wanted, and he goes and stands under it.
+  for (const [i, e] of state.offense.entries()) {
+    beginStep(e);
+    if (e === pk.kicker || i === 3 || !land) steerBody(e, i === 3 ? pk.holdX : e.x, e.y + (land && t > 0.4 ? 9 : 0), dt, 0.7);
+    else steerBody(e, land.x + (e.homeX - land.x) * 0.5, Math.min(e.y + 12, Math.max(land.y - PLAYAI.KICK_HALO, e.y)), dt, pk.kind === 'PUNT' ? 0.95 : 1, true);
+    updateViewFx(e, dt);
+  }
+  for (const [i, e] of state.defense.entries()) {
+    beginStep(e);
+    const [ax, ahead] = RETURN_WALL[i];
+    if (!land || fate.what !== 'live') updatePlayer(e, NULL_PAD, dt);
+    else if (i === pk.fielder) { const d = Math.hypot(land.x - e.x, land.y - e.y); steerBody(e, land.x, land.y, dt, clamp(d / PLAYAI.SETTLE, 0.12, 1), d > PLAYAI.SETTLE); }
+    else steerBody(e, clamp(land.x + ax, 2, FIELD.WIDTH - 2), land.y - ahead, dt, 1, true);
+    updateViewFx(e, dt);
+  }
+  const b = state.ball;
+  CAM_TARGET.x = lerpN(pk.holdX, b.x, 0.6);
+  CAM_TARGET.y = Math.min(lerpN(pk.holdY, b.y, 0.72), 86);
+  state.cam.follow(CAM_TARGET, dt);
+
+  if (fate.what === 'live') {
+    if (t >= land.hang * BOOT.CUT) cutToReturn(pk);
+    return;
+  }
+  if (!pk.told && t >= fate.t) { pk.told = true; pk.verdictAt = pk.t; tellBoot(pk); }
+  if (pk.told && pk.t - pk.verdictAt > BOOT.RESULT_HOLD) finishBoot(pk);
+}
+
+/** Nobody is bringing this one back. Say what happened to it. */
+function tellBoot(pk) {
+  const { what, at } = pk.fate;
+  const punt = pk.kind === 'PUNT';
+  const t = pk.team;
+  const kick = pk.land ? pk.land.carry - (punt ? BOOT.DEPTH : 0) : 0;
+  pk.verdict = { result: what === 'downed' || (punt && what === 'out' && at <= 15) };
+  audio.whistle();
+  // Yard lines in a call are from the side of whoever has the ball, and until this is over that is still the kicker.
+  const o = { t, y: 100 - at, spotFor: t, kick };
+  if (what === 'touchback') { say('TOUCHBACK', 1.4); call('touchback', null, o); }
+  else if (what === 'blocked') { say('BLOCKED!', 1.8); call('puntBlocked', null, o); state.crowdFlash = 2; }
+  else if (what === 'out' && !punt) { say('KICKED IT OUT OF BOUNDS', 1.6); call('kickOut', pk.kicker, o); }
+  else if (at <= 10) { say(`${what === 'out' ? 'OUT' : 'DOWN'} AT THE ${Math.round(at)}!`, 1.8); call('pinned', pk.kicker, o); }
+  else say(`${what === 'out' ? 'OUT OF BOUNDS' : 'DOWNED'} AT THE ${Math.round(at)}`, 1.4);
+}
+
+/** The other side's ball, where it lay. */
+function finishBoot(pk) {
+  const g = state.game;
+  pk.active = false;
+  killBall(state.ball);
+  state.ball.kickPose = null;
+  newDrive(g, 1 - pk.team, pk.fate.at);
+  g.ballX = toHash(FIELD.WIDTH - pk.fate.x);
+  g.lastResult = pk.kind === 'PUNT' ? 'punt' : 'kickoff';
+  g.clockStopped = true;
+  beginPlayCall();
+}
+
+/**
+ * THE CUT. The ball is on its way down, and from here on it is the return: the receiving side has the ball, so the field
+ * turns round and they are the ones going up the screen. Everybody keeps his place and his speed, seen from the other end.
+ */
+function cutToReturn(pk) {
+  const g = state.game;
+  const { land } = pk;
+  const W = FIELD.WIDTH;
+  const turn = (list) => list.map((e) => ({ x: W - e.x, y: 100 - e.y, vx: -e.vx, vy: -e.vy, speed: e.speed, facing: e.facing + Math.PI, animT: e.animT, homeX: W - e.homeX }));
+  const cover = turn(state.offense);
+  const back = turn(state.defense);
+  const from = { x: W - state.ball.x, y: 100 - state.ball.y, z: state.ball.z };
+  const spot = { x: W - land.x, y: 100 - land.y };
+  const left = land.hang - pk.flightT;
+  pk.active = false;
+
+  newDrive(g, 1 - pk.team, clamp(spot.y, 1, 99));
+  setupPlay();
+  dressKick(pk.team, state.defense, state.offense);
+  const place = (e, k) => { Object.assign(e, k); e.px = e.dx = e.x; e.py = e.dy = e.y; };
+  state.offense.forEach((e, i) => {
+    place(e, back[i]);
+    const [ax, ahead] = RETURN_WALL[i];
+    e.homeX = clamp(spot.x - ax, 2, W - 2);
+    e.homeY = spot.y + ahead;
+    Object.assign(e, { restFacing: 0, route: null, blockTarget: null, assignment: 'block', kickJob: null });
+  });
+  state.defense.forEach((e, i) => {
+    place(e, cover[i]);
+    // The kicker and the man in the middle are the last line.
+    Object.assign(e, { restFacing: Math.PI, assignment: 'rush', rushDelay: 0, coverTarget: null, deep: false, blockedT: 0, last: i === KICK_SLOT ? -1 : i === 3 ? 1 : 0 });
+  });
+  const fielder = state.offense[pk.fielder ?? KICK_SLOT];
+  fielder.eligible = true;
+  fielder.assignment = 'carry';
+
+  const pull = pullOf(land);
+  Object.assign(state.ball, {
+    state: 'flight', carrier: null, thrownBy: null, intendedFor: fielder, lateral: false, team: 1 - pk.team, isKick: true, pull,
+    kickPose: null, spotted: false, spotHolder: null, flightT: 0, originX: from.x, originY: from.y,
+    vx: (spot.x - from.x) / left, vy: (spot.y - from.y) / left, vz: (1.2 - from.z) / left + (pull * left) / 2,
+  });
+  for (let i = 0; i < 2; i++) placeBall(from.x, from.y, from.z);
+  Object.assign(state.ball, { dx: from.x, dy: from.y, dz: from.z });
+
+  g.isKickoff = true;
+  g.kick = pk.kind;
+  g.fieldedY = spot.y;
+  g.clockStopped = false;
   g.phase = 'live';
   g.phaseT = 0;
-  state.kicker = null;
+  seedSeats(fielder, (s) => s.team === pk.team);
+  UNDER_IT.x = spot.x;
+  UNDER_IT.y = spot.y + 3;
+  state.cam.snapTo(UNDER_IT);
+}
+/** Where the camera looks while a kick is coming down: at the man under it, not at the ball. */
+const UNDER_IT = { x: 0, y: 0, vx: 0, vy: 0, speed: 0, turboActive: false };
+
+/** A return is over, one way or another, and they start from here. */
+function endReturn(y, x) {
+  const g = state.game;
+  if (g.phase !== 'live') return;
+  g.phase = 'dead';
+  g.phaseT = 0;
+  g.lastResult = 'return';
+  g.clockStopped = true;
+  g.pendingEnd = { reason: 'return', endY: clamp(y, 1, 99), endX: x };
+  audio.whistle();
+  killBallSoon();
 }
 
 /**
@@ -4160,6 +4283,15 @@ function advanceAfterPlay() {
   const pe = g.pendingEnd || { reason: 'tackle', endY: g.losY, endX: g.ballX };
   g.pendingEnd = null;
   const endY = pe.endY ?? g.losY;
+
+  if (pe.reason === 'return') {
+    g.isKickoff = false;
+    newDrive(g, g.possession, endY);
+    // On the hash, like every other spot.
+    g.ballX = toHash(pe.endX ?? g.ballX);
+    beginPlayCall();
+    return;
+  }
 
   if (pe.reason === 'intercept' || g.pendingTurnover) {
     g.pendingTurnover = false;
@@ -4596,7 +4728,7 @@ function updateHype(dt) {
   const noises = stepCrowd(state.crowd, {
     phase: g.phase, down: g.isKickoff ? 1 : g.down, possession: g.possession, live: g.phase === 'live',
     gain: c && c.team === 0 ? (g.possession === 0 ? c.y - g.losY : 12) : 0, lead, late, hype: state.hype,
-    kick: state.pat?.active && !state.pat.verdict ? state.pat.team : null,
+    kick: state.pat?.active && !state.pat.boot && !state.pat.verdict ? state.pat.team : null,
     fresh: state.moved === 0, roof: sky.kind === 'dome',
   }, dt);
   if (g.phase === 'live') state.moved = null;

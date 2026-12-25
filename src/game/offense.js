@@ -1,4 +1,4 @@
-import { PLAYAI, BALL, FIELD, MOVE } from '../tuning.js';
+import { PLAYAI, BALL, FIELD, MOVE, RULES } from '../tuning.js';
 import { clamp } from '../core/mathx.js';
 import { blockMultOf, routeSpeedOf } from '../data/ratings.js';
 import { routeFor } from './formations.js';
@@ -126,11 +126,20 @@ export function driveOffense(e, ctx) {
   // like — chasing the ball's current position instead just trails it the whole way down.
   if (ball.state === 'flight' && ball.intendedFor === e) {
     const spot = landingSpot(ball);
+    // He has time to get under a kick, so he does not run past it. Flat out all the way, he did, nearly every time.
+    if (ball.isKick) {
+      const d = Math.hypot(spot.x - e.x, spot.y - e.y);
+      e.slow *= clamp(d / PLAYAI.SETTLE, 0.12, 1);
+      seek(pad, e, spot.x, spot.y, d > PLAYAI.SETTLE);
+      return pad;
+    }
     // The man covering him gets a step for reacting (COVER_SPEED). The man it was thrown to has to have one too.
     e.slow *= PLAYAI.BALL_SPEED;
     seek(pad, e, spot.x, spot.y, true);
     return pad;
   }
+
+  if (game.isKickoff) return leadPad(e, pad, ctx);
 
   switch (e.assignment) {
     case 'block':
@@ -201,6 +210,41 @@ function carryPad(e, pad, defense) {
 }
 
 /**
+ * A KICK RETURN, for everybody who is not bringing it back. Until it is caught he sets up his part of the wall. After that
+ * he has the man he was given, or else he runs ahead of the returner and takes whoever is in the way. One man used to have
+ * nothing to do, and ran to the far end zone to do it.
+ */
+function leadPad(e, pad, ctx) {
+  const { ball, defense, offense } = ctx;
+  if (e.blockTarget?.state === 'run') return blockPad(e, pad, ctx);
+  const c = ball.state === 'carried' ? ball.carrier : null;
+  if (!c) { seek(pad, e, e.homeX, e.homeY, true); return pad; }
+  const ax = c.x + Math.sign(e.x - c.x || 1) * 1.8;
+  const ay = c.y + 6;
+  let best = null;
+  let bd = PLAYAI.LEAD_LOOK;
+  for (const d of defense) {
+    if (d.state !== 'run' || d.freeT > 0 || d.last || d.y < c.y - 1 || offense.some((o) => o.blockTarget === d)) continue;
+    const dist = Math.hypot(d.x - ax, d.y - ay);
+    if (dist < bd) { bd = dist; best = d; }
+  }
+  if (best) { e.blockTarget = best; return blockPad(e, pad, ctx); }
+  seek(pad, e, clamp(ax, 2, FIELD.WIDTH - 2), Math.min(ay, FIELD.Y_MAX - PLAYAI.BACK_LINE), true);
+  return pad;
+}
+
+/** Nobody holds a man for ever on a kick. Called once a frame, before `assignBlocks`. */
+export function shedBlocks(defense, dt) {
+  for (const d of defense) {
+    d.freeT = Math.max(0, d.freeT - dt);
+    if (d.blockedT > 0) d.blockedT -= dt;
+    if (d.blockedT <= 0) { d.heldT = Math.max(0, d.heldT - dt); continue; }
+    d.heldT += dt;
+    if (d.heldT > RULES.KICK_SHED) { d.heldT = 0; d.freeT = RULES.KICK_FREE; }
+  }
+}
+
+/**
  * Assign blockers to rushers ONE-TO-ONE, once per frame for the whole line.
  *
  * Letting each blocker independently grab its nearest rusher is what made pass protection
@@ -208,12 +252,15 @@ function carryPad(e, pad, defense) {
  * clean through the gap they just left. Threats are sorted by how close they are to the
  * quarterback, and the most dangerous one gets the nearest free blocker.
  */
-export function assignBlocks(offense, defense, protectPoint) {
+export function assignBlocks(offense, defense, protectPoint, returning = false) {
   const blockers = offense.filter((e) => e.assignment === 'block' && e.state === 'run');
   for (const b of blockers) b.blockTarget = null;
 
   const threats = defense
-    .filter((d) => d.state === 'run' && (d.assignment === 'rush' || d.assignment === 'pursue'))
+    .filter((d) => d.state === 'run' && (d.assignment === 'rush' || d.assignment === 'pursue')
+      // On a return, a man who has just got loose stays loose, one who has been run past is no threat, and the last
+      // two are the runner's to beat.
+      && !(returning && (d.freeT > 0 || d.last || d.y < protectPoint.y - 2)))
     .map((d) => ({ d, threat: Math.hypot(d.x - protectPoint.x, d.y - protectPoint.y) }))
     .sort((a, b) => a.threat - b.threat);
 

@@ -22,6 +22,7 @@ const WORTH = {
   touchdown: 3, pickSix: 3.2, scoopSix: 3.2, safety: 2.4, fgGood: 1.6, patGood: 0.6, won: 3, overtimeWin: 3.4,
   fgMiss: -1.6, patMiss: -1.1, fgBlocked: -2.2, sack: 1.7, intercept: 2.6, bigHit: 1, monsterHit: 1.7, brokenUp: 0.9,
   fumble: -1.6, drop: -1, stuffed: -0.9, turnoverOnDowns: -2, bigreturn: 1.7, contested: 1.3, caught: 0.35, incomplete: -0.5,
+  kickOut: -0.9, shank: -0.8, pinned: 1.5, puntBlocked: -2.6,
   pitchLoose: -0.6, punt: -0.4, onFire: 0.8, spinoff: 0.5, lateHit: 0,
 };
 const SCORES = new Set(['touchdown', 'pickSix', 'scoopSix', 'safety', 'fgGood', 'overtimeWin', 'won']);

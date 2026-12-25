@@ -229,6 +229,22 @@ export function driveDefense(e, ctx) {
     return pad;
   }
 
+  // A KICK: everybody goes where it is coming down, each keeping some of his own lane so that it takes more than one move
+  // to get past all of them.
+  if (ball.state === 'flight' && ball.isKick) {
+    const spot = landingSpot(ball);
+    seek(pad, e, spot.x + clamp((e.x - spot.x) * PLAYAI.KICK_LANE, -12, 12), spot.y + (e.last ? PLAYAI.KICK_BACK : PLAYAI.KICK_HALO), !e.last);
+    return pad;
+  }
+  // The last two men on a kick do not go looking for him. One missed tackle up front was a touchdown every time.
+  if (game.isKickoff && e.last && ball.state === 'carried' && ball.carrier.team !== e.team && ball.carrier.y < e.y) {
+    const c = ball.carrier;
+    if (Math.hypot(c.x - e.x, c.y - e.y) > PLAYAI.KICK_COMMIT) {
+      seek(pad, e, c.x + c.vx * 0.3 + e.last * PLAYAI.KICK_SPLIT, c.y + PLAYAI.KICK_LAST, true, true);
+      return pad;
+    }
+  }
+
   // Ball in the air: break on WHERE IT WILL COME DOWN, not where it is now. Chasing the ball's
   // current position means trailing it the whole way down and arriving late; playing the
   // landing spot is what puts a defender in position to pick it off or break it up.

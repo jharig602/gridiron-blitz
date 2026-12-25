@@ -8,7 +8,7 @@ import { createCoach } from '../game/coach.js';
 import { NULL_PAD } from '../core/input.js';
 import {
   applyRatings, RATING_KEYS, catchBonusOf, accuracyErrorOf, throwSpeedOf,
-  hitMultOf, intMultOf, blockMultOf, routeSpeedOf, returnSpeedOf, bestReturner, puntReturnYards,
+  hitMultOf, intMultOf, blockMultOf, routeSpeedOf, returnSpeedOf, bestReturner,
   shiftyOf, tacklerOf,
 } from './ratings.js';
 import { rosterFor, leagueOveralls, setRosterProvider } from './roster.js';
@@ -285,19 +285,6 @@ function ratingsAssertions() {
     }
     check('return men come from more than one position', roles.size >= 2,
       [...roles].join(', '));
-
-    // Punts are abstracted, so `returns` reaches them as yardage.
-    const rnd = stream('punt-return-test');
-    const avg = (p) => {
-      let s = 0;
-      for (let i = 0; i < 400; i++) s += puntReturnYards(p, () => rnd.next());
-      return s / 400;
-    };
-    const poorAvg = avg({ ratings: { returns: LO } });
-    const goodAvg = avg({ ratings: { returns: HI } });
-    check('a good return man brings punts back further', goodAvg > poorAvg + 2,
-      `${poorAvg.toFixed(1)}yd vs ${goodAvg.toFixed(1)}yd`);
-    check('and a punt return is never negative', poorAvg >= 0 && goodAvg >= 0, '');
   }
 
   // --- rosters ------------------------------------------------------------------------------

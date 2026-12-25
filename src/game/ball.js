@@ -48,6 +48,8 @@ export function makeBall() {
     /** True while a KICKOFF is in the air. See the catch resolution — a kick cannot be picked
      * off by the kicking team; it has to hit the ground and be recovered. */
     isKick: false,
+    /** A kick hangs longer than a pass goes: the gravity it is under, or 0 for the usual. */
+    pull: 0,
   };
 }
 
@@ -59,6 +61,7 @@ export function attachTo(ball, player) {
   ball.intendedFor = null;
   // Once somebody has it, it is no longer a kick in the air — the return is a normal live ball.
   ball.isKick = false;
+  ball.pull = 0;
   ball.vx = ball.vy = ball.vz = 0;
   syncToCarrier(ball);
   ball.px = ball.x;
@@ -191,7 +194,7 @@ export function predictAlongRoute(target, T) {
  */
 export function landingSpot(ball) {
   if (ball.state !== 'flight') return { x: ball.x, y: ball.y, t: 0 };
-  const g = BALL.GRAVITY;
+  const g = ball.pull || BALL.GRAVITY;
   const zTarget = 1.6;
   // z(t) = z0 + vz t - g t^2 / 2  =>  solve for the descending root at catch height.
   const a = -g / 2;
@@ -301,6 +304,8 @@ export function shakeLoose(ball, fromX, fromY, fromZ, vx, vy, vz) {
   ball.vy = vy;
   ball.vz = vz;
   ball.looseT = 0;
+  ball.isKick = false;
+  ball.pull = 0;
 }
 
 export function killBall(ball) {
@@ -308,6 +313,7 @@ export function killBall(ball) {
   ball.carrier = null;
   ball.intendedFor = null;
   ball.isKick = false;
+  ball.pull = 0;
   ball.vx = ball.vy = ball.vz = 0;
 }
 
@@ -330,7 +336,7 @@ export function updateBall(ball, dt, players, rand, events) {
       ball.spin += dt * 22;
       ball.x += ball.vx * dt;
       ball.y += ball.vy * dt;
-      ball.vz -= BALL.GRAVITY * dt;
+      ball.vz -= (ball.pull || BALL.GRAVITY) * dt;
       ball.z += ball.vz * dt;
 
       const caught = tryCatch(ball, players, rand, events);
@@ -472,7 +478,8 @@ function tryCatch(ball, players, rand, events) {
       + (best.cpu ? cpuCatchBonus() : 0) + CATCHUP.CATCH * (best.catchUp || 0) + perkCatch(best.team) - slickBall(),
     0.08, 0.99
   );
-  if (rand() < chance) {
+  // A kick has been hanging up there for two seconds and he has nothing else to do. Dropping one is an event.
+  if (rand() < (ball.isKick ? contested ? BALL.KICK_CATCH[1] : BALL.KICK_CATCH[0] : chance)) {
     attachTo(ball, best);
     events.push({ type: 'catch', by: best, x: ball.x, y: ball.y, contested });
   } else if (ball.lateral) {

@@ -231,7 +231,7 @@ export const MORE = {
     saltyAnswer: ['Do not touch him! You will lose a goddamn hand!'],
   },
   punt: {
-    lines: [['Off the foot, and {T} will let the defense handle it.', 'That drive runs out of gas. {T} kick it away.', '{T} live to fight another series.', 'It is a boomer. {F} will go get it.']],
+    lines: [['{T} will let the defense handle it.', 'That drive runs out of gas. {T} kick it away.', '{T} live to fight another series.']],
     salty: [['Kick it, hide behind it, tell your mother you tried. Hell.', '{T} punt it. What a bunch of chickenshits.']],
     answer: ['I use punts to check my phone.', 'I would rather they fumbled it. At least that is interesting.', 'Somebody wake me when they give it back.'],
     saltyAnswer: ['Go for it, you cowards! It is a GAME!', 'I would sooner eat my own damn hat than punt from there.'],

@@ -1,4 +1,5 @@
-import { KICK, STADIUM } from '../tuning.js';
+import { KICK, STADIUM, BOOT, FIELD } from '../tuning.js';
+import { planBoot, landing, bootAt, outcomeOf, cpuBoot, reachOf } from './boot.js';
 import { TEAMS } from '../data/teams.js';
 import { kickerFor } from '../data/kickers.js';
 import {
@@ -61,6 +62,7 @@ export function runKickTest() {
   ok('a kick past his range cannot be made', at(rangeOf(weakLeg) + 4, weakLeg).need > 1,
     `need ${at(rangeOf(weakLeg) + 4, weakLeg).need.toFixed(2)}`);
   const shaky = { ...avg, kicking: { power: 75, accuracy: 50 } };
+  const lefty0 = { ...avg, foot: 'L' };
   const steady = { ...avg, kicking: { power: 75, accuracy: 98 } };
   ok('ACCURACY: a steadier kicker sways less', at(45, steady).sway < at(45, shaky).sway * 0.7,
     `${at(45, shaky).sway.toFixed(2)} vs ${at(45, steady).sway.toFixed(2)} yd`);
@@ -114,6 +116,44 @@ export function runKickTest() {
   const r52 = rate(52);
   ok('the CPU makes nearly every extra point', r20 > 0.9, `${(r20 * 100).toFixed(0)}%`);
   ok('...and misses a real share from 52', r52 > 0.4 && r52 < 0.85, `${(r52 * 100).toFixed(0)}%`);
+
+  // --- kickoffs and punts --------------------------------------------------------------------
+  const W = FIELD.WIDTH;
+  const off = (k = avg, w = calm) => planBoot('KICKOFF', k, W / 2, BOOT.TEE, w);
+  const punt = (los, k = avg, w = calm) => planBoot('PUNT', k, W / 2, los - BOOT.DEPTH, w);
+  const comes = (plan, f, x = W / 2) => landing(plan, x, f);
+  const green = (plan) => [comes(plan, plan.need + 0.01), comes(plan, plan.need + plan.band - 0.01)];
+  ok('KICKOFF: the green comes down just short of the goal line', ks.every((k) => green(off(k)).every((l) => l.y > 84 && l.y < 100 && !l.shank)), green(off()).map((l) => l.y.toFixed(0)).join('-'));
+  ok('...too much is a touchback for most, and a shank for anybody', outcomeOf(off(bigLeg), comes(off(bigLeg), BOOT.CLEAN), rnd).what === 'touchback' && comes(off(), 1).shank === 1 && comes(off(), 1).carry < comes(off(), BOOT.CLEAN).carry - 15, '');
+  ok('...a tap goes nowhere much', comes(off(), 0.17).carry < 28, comes(off(), 0.17).carry.toFixed(0));
+  ok('...and into the seats costs them the ball at the forty', outcomeOf(off(), comes(off(), 0.7, W + 3), rnd).at === 40, '');
+  ok('PUNT: from his own 25 the green is as far as he can', !punt(25).pin && punt(25).need + punt(25).band > BOOT.CLEAN - 0.02, '');
+  ok('...and from midfield it is short of the goal line', punt(52).pin && green(punt(52)).every((l) => l.y >= 85 && l.y < 97), green(punt(52)).map((l) => l.y.toFixed(0)).join('-'));
+  ok('...out of bounds is where it crossed, so the corner is worth aiming at', (() => { const o = outcomeOf(punt(52), comes(punt(52), 0.75, W + 1), rnd); return o.what === 'out' && o.at < 25; })(), '');
+  ok('...near the goal line nobody touches it, and the bounce decides', new Set(Array.from({ length: 80 }, () => outcomeOf(punt(52), { ...comes(punt(52), 0.7), y: 96 }, rnd).what)).size === 2, '');
+  ok('POWER: a bigger leg kicks them further', reachOf('PUNT', bigLeg) > reachOf('PUNT', weakLeg) + 8, '');
+  ok('ACCURACY: and a better one is steadier', punt(25, steady).sway < punt(25, shaky).sway * 0.7, '');
+  const blown = off(avg, { x: KICK.WIND_MAX, y: 0 });
+  ok('the wind pushes it yards sideways', comes(blown, 0.7).x > W / 2 + 3, (comes(blown, 0.7).x - W / 2).toFixed(1));
+  ok('...and it lands where the flight ends', ['x', 'y'].every((a) => { const l = comes(blown, 0.7); return Math.abs(bootAt(blown, l, l.hang)[a] - l[a]) < 0.01; }), '');
+  ok('a left-footer shanks it the other way', (comes(off(), 1).x - W / 2) * (comes(off(lefty0), 1).x - W / 2) < 0, '');
+  const seen = {};
+  const nets = [];
+  for (const k of ks) for (let r = 0; r < 20; r++) {
+    const skill = Math.min(0.95, Math.max(0.15, 0.3 + ((k.kicking.accuracy - 50) / 100) * 0.9));
+    const w = { x: (rnd() * 2 - 1) * KICK.WIND_MAX * 0.7, y: 0 };
+    for (const [name, plan] of [['off', off(k, w)], ['far', punt(25, k, w)], ['near', punt(55, k, w)]]) {
+      const c = cpuBoot(plan, skill, rnd);
+      const l = landing(plan, c.aim, c.fill);
+      const what = outcomeOf(plan, l, rnd).what;
+      ((seen[name] ??= {})[what] ??= 0, seen[name][what]++);
+      if (name === 'far') nets.push(l.y - 25);
+    }
+  }
+  const part = (n, w) => (seen[n][w] || 0) / (ks.length * 20);
+  ok('the computer keeps nearly every kickoff in, and most are brought back', part('off', 'out') < 0.05 && part('off', 'live') > 0.6, JSON.stringify(seen.off));
+  ok('...punts forty-odd yards', Math.abs(nets.reduce((a, b) => a + b, 0) / nets.length - 42) < 5, (nets.reduce((a, b) => a + b, 0) / nets.length).toFixed(1));
+  ok('...and sometimes pins them, and sometimes overdoes it', part('near', 'downed') + part('near', 'out') > 0.1 && part('near', 'touchback') > 0.03 && part('near', 'touchback') < 0.45, JSON.stringify(seen.near));
 
   // --- the jinx ------------------------------------------------------------------------------
   const J = KICK.JINX;

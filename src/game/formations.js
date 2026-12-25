@@ -79,49 +79,53 @@ export const FG_BLOCK_SET = [
 ];
 
 /**
- * KICKOFF ALIGNMENTS.
+ * KICKOFFS AND PUNTS. All four are in slot order, like every other set, and slot KICK_SLOT is the man it is about: the
+ * kicker on one side and the returner on the other. The same index is the same man after the field turns round (main.js
+ * `cutToReturn`), so nobody jumps across it. `dy` is from the ball.
  *
- * Both units line up in fixed, sensible positions rather than being scattered with `rand()`.
- * Random placement put cover men in the returner's lap at the moment of the catch and left
- * gaping lanes elsewhere, so a kickoff was either an instant tackle or an untouched
- * touchdown — never a return.
- *
- * Coordinates are offsets from the middle of the field, in yards; `y` is absolute (the kickoff
- * spots are fixed, unlike a scrimmage play that follows the ball).
- *
- * The coverage team spreads evenly across the width so there is no seam to walk through. The
- * return team sets a five-man wall in front of the returner with two escorts just ahead of him —
- * see `KICK_WALL_COUNT` for why only five block.
+ * The coverage team spreads evenly across the width so there is no seam to walk through.
  */
-export const KICK_SET = [
-  { dx: 0, slot: 'K' },        // the kicker himself, replaced onto the tee by startKickoff
-  { dx: -21 },
-  { dx: -13 },
-  { dx: -5 },
-  { dx: 5 },
-  { dx: 13 },
-  { dx: 21 },
+export const KICK_SLOT = 4;
+export const KICKOFF_SET = [
+  // They line up behind it and hit the line running, as the kicker does.
+  { role: 'C', dx: -5, dy: -7 },
+  { role: 'G', dx: -13, dy: -7 },
+  { role: 'G', dx: 13, dy: -7 },
+  { role: 'QB', dx: 5, dy: -3 },
+  { role: 'K', dx: -1.6, dy: -6, kicker: true },
+  { role: 'WR', dx: -21, dy: -7 },
+  { role: 'WR', dx: 21, dy: -7 },
 ];
-
-export const RETURN_SET = [
-  { dx: 0, slot: 'R' },        // the returner, deepest
-  { dx: -9, ahead: 7, block: true },
-  { dx: -3, ahead: 9, block: true },
-  { dx: 3, ahead: 9, block: true },
-  { dx: 9, ahead: 7, block: true },
-  { dx: -6, ahead: 15, block: true },
-  { dx: 6, ahead: 15, block: true },
+/** Two up close in case it is short, four to make a wall of, and him. */
+export const KICKOFF_RETURN_SET = [
+  { role: 'DL', dx: -8, dy: 12 },
+  { role: 'DL', dx: 8, dy: 12 },
+  { role: 'LB', dx: -4, dy: 27 },
+  { role: 'LB', dx: 4, dy: 27 },
+  { role: 'S', dx: 0, dy: 55 },
+  { role: 'CB', dx: -14, dy: 31 },
+  { role: 'CB', dx: 14, dy: 31 },
 ];
-
-/**
- * How many return men actually block. The rest escort the returner without engaging.
- *
- * This number is load-bearing. Six blockers pick up an entire seven-man coverage unit, and when
- * every cover man is engaged nobody is left to make the tackle — every kickoff ran to the
- * 12-second stall valve. Five leaves two coverage men running free, which is what makes a return
- * a play with an outcome instead of a guaranteed touchdown.
- */
-export const KICK_WALL_COUNT = 5;
+export const PUNT_SET = [
+  { role: 'C', dx: 0, dy: -0.6, block: true },
+  { role: 'G', dx: -1.3, dy: -0.7, block: true },
+  { role: 'G', dx: 1.3, dy: -0.7, block: true },
+  { role: 'QB', dx: 1.6, dy: -6, block: true },
+  { role: 'K', dx: 0, dy: -13, kicker: true },
+  { role: 'WR', dx: -19, dy: -0.8 },
+  { role: 'WR', dx: 19, dy: -0.8 },
+];
+export const PUNT_RETURN_SET = [
+  { role: 'DL', dx: -0.7, dy: 0.9 },
+  { role: 'DL', dx: 0.7, dy: 0.9 },
+  { role: 'LB', dx: -2.6, dy: 1 },
+  { role: 'LB', dx: 2.6, dy: 1 },
+  { role: 'S', dx: 0, dy: 40 },
+  { role: 'CB', dx: -19, dy: 2.4 },
+  { role: 'CB', dx: 19, dy: 2.4 },
+];
+/** Where the wall forms, from the spot it is coming down on: across and up the field. By slot. */
+export const RETURN_WALL = [[-3.5, 13], [3.5, 13], [-3, 8], [3, 8], [0, 0], [-9, 10], [9, 10]];
 
 /**
  * Routes as waypoint chains, in yards relative to where the receiver lined up.

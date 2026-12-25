@@ -110,6 +110,11 @@ export function makePlayer(opts = {}) {
      */
     slow: 1,
     blockedT: 0,
+    /** On a kick return: how long he has been held, and how long nobody may hold him again. */
+    heldT: 0,
+    freeT: 0,
+    /** Covering a kick: one of the last two, and which side of the runner he keeps to. */
+    last: 0,
 
     /** id -> seconds remaining before this pair may generate another hit. See HIT.CONTACT_CD. */
     hitCd: new Map(),
@@ -181,6 +186,7 @@ export function resetPlayer(e, x, y) {
   e.late = e.lateDone = e.wasDiving = false;
   e.lateHitBy = e.lateAim = null;
   e.wrapT = 0;
+  e.heldT = e.freeT = 0;
   e.slow = 1;
   e.burstT = 0;
   // Celebrations are per-play; being ON FIRE deliberately is NOT — it survives the whistle and

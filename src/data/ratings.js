@@ -249,24 +249,3 @@ export function bestReturner(candidates) {
     (b.ratings.returns ?? 0) - (a.ratings.returns ?? 0)
     || (b.ratings.speed ?? 0) - (a.ratings.speed ?? 0))[0];
 }
-
-/**
- * How far a punt comes back.
- *
- * A punt is abstracted — the game does not play the return out — so `returns` reaches punts as
- * YARDAGE rather than as a man on the field. Without this the rating would only matter on
- * kickoffs, and "punt return" would be the same number for every team in the league.
- *
- * Mostly small, occasionally not: the long one has to be possible or there is no reason to have a
- * good returner rather than an adequate one.
- */
-export function puntReturnYards(returner, rnd) {
-  const base = unrated(returner) ? 0.5 : scale(r(returner, 'returns'), RATINGS.PUNT_RETURN);
-  const roll = rnd();
-  // One return in about twelve breaks out. Squared so the big ones are rare and the rest are
-  // scruffy little four-yard efforts, which is what a punt return usually is.
-  const burst = roll > 0.92 ? (1 + (roll - 0.92) / 0.08) * RATINGS_BURST : 1;
-  return Math.max(0, Math.round(base * (0.4 + rnd() * 1.2) * burst));
-}
-
-const RATINGS_BURST = 3.2;
