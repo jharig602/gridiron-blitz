@@ -1332,6 +1332,7 @@ export const KICK = {
 
   // --- the power ring ----------------------------------------------------------------------
   FILL_TIME: 1.15,          // seconds from the snap to a full ring
+  TAP: 0.16,                // let go before this and it was a tap: the ring runs on until the next one
   BAND_NEAR: 0.22,          // width of the sweet band, as a fraction of the ring, short kicks
   BAND_FAR: 0.12,           // and at long range — 140ms of a 1.15s fill: tight, not a reflex test
   NEAR_DIST: 20,

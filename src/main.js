@@ -1,16 +1,16 @@
-import { VIEW_W, VIEW_H, FIELD, HIT, BALL, RULES, PLAYAI, SIM, MOVE, FIRE, CELEB, SQUAD, SEASON, KICK, SPRITE, COMMENTARY, CATCHUP, LATE, MOVES, WEATHER, DAILY, GAUNTLET } from './tuning.js';
+import { VIEW_W, VIEW_H, FIELD, HIT, BALL, RULES, PLAYAI, SIM, MOVE, FIRE, CELEB, SQUAD, SEASON, KICK, SPRITE, COMMENTARY, CATCHUP, LATE, MOVES, WEATHER, DAILY, GAUNTLET, STADIUM } from './tuning.js';
 import { clamp } from './core/mathx.js';
 import { stream } from './core/rng.js';
 import { createLoop } from './core/loop.js';
 import {
-  attachInput, pollInput, pad, keyPressed, anyKeyPressed, onHotkey, clearPressed, NULL_PAD,
+  attachInput, pollInput, pad, keyPressed, keyHeld, anyKeyPressed, onHotkey, clearPressed, NULL_PAD,
   setPadSplit, useMenuButtons, onPad, labelFor, legend, capturing,
 } from './core/input.js';
 import { loadBindings } from './core/bindings.js';
 import { createControlsUI, updateControlsUI, drawControlsUI } from './ui/controls.js';
 import {
   attachTouch, applyTouch, drawTouchControls, setTouchLayout,
-  registerTapZones, consumeTap, consumePause, addTapZone, consumeTapOn, isTouchEnabled, setTouchEnabled,
+  registerTapZones, consumeTap, consumePause, consumeAimDrag, addTapZone, consumeTapOn, isTouchEnabled, setTouchEnabled,
 } from './core/touch.js';
 import { createCamera } from './core/camera.js';
 import {
@@ -295,6 +295,8 @@ function setScreen(name) {
   if (!['game', 'settings', 'controls'].includes(name)) arcade.leave();
   state.screen = name;
   state.inputCooldown = 0.12;
+  // Whatever was under the thumbs in the game is not there any more.
+  if (name !== 'game') setTouchLayout('none');
 }
 
 /**
@@ -352,12 +354,15 @@ function updateSeasonScreen(dt) {
   // short-circuiting. See the helper: mixing a pad edge and a key edge in one `||` leaves the key
   // edge unconsumed and fires the action again on the next substep.
   const keys = {
-    up: button(p.moveY > 0.5, 'ArrowUp', 'KeyW'),
-    down: button(p.moveY < -0.5, 'ArrowDown', 'KeyS'),
+    // These are HELD: the list does its own repeating, so holding one runs down the table.
+    up: button(p.moveY > 0.5, 'ArrowUp', 'KeyW') || keyHeld('ArrowUp', 'KeyW'),
+    down: button(p.moveY < -0.5, 'ArrowDown', 'KeyS') || keyHeld('ArrowDown', 'KeyS'),
     left: edge('sl', button(p.moveX < -0.5, 'ArrowLeft', 'KeyA')),
     right: edge('sr', button(p.moveX > 0.5, 'ArrowRight', 'KeyD')),
-    pageUp: button(false, 'PageUp'),
-    pageDown: button(false, 'PageDown'),
+    pageUp: button(false, 'PageUp') || keyHeld('PageUp'),
+    pageDown: button(false, 'PageDown') || keyHeld('PageDown'),
+    home: button(false, 'Home'),
+    end: button(false, 'End'),
     confirm: !screenBusy() && button(p.startPressed || p.aPressed, 'Enter'),
     back: wantsBack(p.bPressed),
     tab: button(p.altPressed, 'Tab'),
@@ -1956,7 +1961,7 @@ function updateMenus(dt) {
 function update(dt) {
   // Pause is checked before everything, including hitstop, so the on-screen button still
   // works while the game is frozen.
-  if (consumePause()) togglePause();
+  if (consumePause() && state.screen === 'game') togglePause();
   if (state.paused) return;
   // Menus are stepped from `beforeSteps`, once a frame — see updateMenus().
   if (state.screen !== 'game') return;
@@ -2072,7 +2077,7 @@ function updateTouchLayout(g) {
   if (g.phase === 'playcall' || g.phase === 'kickoff') setTouchLayout('none');
   else if (g.phase === 'halftime' || g.phase === 'overtime') setTouchLayout('presnap');
   // A SNAP button is for whoever has the ball to snap.
-  else if (g.phase === 'pat') setTouchLayout(state.pat?.human ? 'presnap' : 'none');
+  else if (g.phase === 'pat') setTouchLayout(state.pat?.human && state.pat.slot === 0 && state.pat.stage !== 'flight' ? 'kick' : 'none');
   else if (g.phase === 'presnap') setTouchLayout(state.seats[0].team === g.possession ? 'presnap' : 'none');
   else if (state.throwMode) setTouchLayout('throw');
   else if (state.pitchLive) setTouchLayout('pitch');
@@ -3474,7 +3479,7 @@ function beginKick(kind) {
   state.player = state.seats[0].player;
   g.phase = 'pat';
   g.phaseT = 0;
-  setTouchLayout('presnap');
+  consumeAimDrag();
 }
 
 /** How well the CPU strikes it: the kicker's own accuracy, nudged by the difficulty setting. */
@@ -3539,7 +3544,12 @@ function updatePat(dt) {
   // The target sways from the moment the units are on the field, and the stick leans on it.
   if (pk.stage === 'lineup' || pk.stage === 'ready' || pk.stage === 'snap') {
     pk.swayT += dt;
-    if (pk.human) pk.steer = clamp(pk.steer + p.moveX * KICK.STEER_SPEED * dt, -KICK.STEER_MAX, KICK.STEER_MAX);
+    if (pk.human) {
+      // A finger moves it as far as the finger moved, on the screen, at the posts.
+      const drag = pk.slot === 0 ? consumeAimDrag() : 0;
+      const yards = drag ? drag / (state.cam.project(pk.aimX, GOAL_Y, STADIUM.CROSSBAR_Z).s || 12) : 0;
+      pk.steer = clamp(pk.steer + p.moveX * KICK.STEER_SPEED * dt + yards, -KICK.STEER_MAX, KICK.STEER_MAX);
+    }
     pk.aimX = GOAL_X + pk.steer + swayAt(pk.plan, pk.swayT, pk.fill);
   }
 
@@ -3565,7 +3575,7 @@ function updatePat(dt) {
       return;
     }
     case 'snap':
-      updateKickSnap(pk, dt, down);
+      updateKickSnap(pk, dt, down, pressed);
       return;
     case 'flight':
       updateKickFlight(pk, dt);
@@ -3600,14 +3610,16 @@ function startKickSnap(pk) {
   audio.thud(3);
 }
 
-function updateKickSnap(pk, dt, down) {
+function updateKickSnap(pk, dt, down, pressed) {
   pk.pressT += dt;
   const t = pk.pressT;
 
   // The ring, and the release.
   if (pk.released == null) {
     pk.fill = Math.min(1, t / KICK.FILL_TIME);
-    const letGo = pk.human ? !down : pk.fill >= pk.cpu.fill;
+    // Somebody who TAPS it has snapped the ball and wants to tap again to kick it. No kick is that short.
+    if (pk.human && !down && pk.fill < KICK.TAP) pk.tapped = true;
+    const letGo = !pk.human ? pk.fill >= pk.cpu.fill : pk.tapped ? pressed : !down;
     if (letGo) {
       pk.released = pk.fill;
       pk.aimAtRelease = pk.human ? pk.aimX : pk.cpu.aim;

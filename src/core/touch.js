@@ -32,6 +32,8 @@ const BTN = {
   tuck: { x: 1204, y: 466, r: 40, label: 'RUN', color: '#cbd5e5' },
   swap: { x: 1010, y: 640, r: 50, label: 'SWAP', color: '#ffd23f' },
   snap: { x: 1158, y: 606, r: 66, label: 'SNAP', color: '#ffd23f' },
+  // The power ring is drawn around the outside of it, where a thumb does not cover it. See drawPatMeter.
+  kick: { x: 1120, y: 574, r: 78, label: 'KICK', color: '#ffd23f' },
   pause: { x: 1232, y: 128, r: 30, label: 'II', color: '#9fb0c8' },
   // Sits exactly where SPIN does: while a pitch is live it replaces spin, so one button is
   // never two things at once.
@@ -45,7 +47,9 @@ const SETS = {
   throw: ['turbo', 'a', 'b', 'c', 'tuck', 'pause'],
   defense: ['turbo', 'dive', 'swap', 'pause'],
   presnap: ['snap', 'pause'],
-  none: ['pause'],
+  kick: ['kick', 'pause'],
+  // Nothing at all. This had PAUSE in it, which is not drawn here, and a thumb on that corner froze every menu.
+  none: [],
 };
 
 const btnState = {};
@@ -63,6 +67,21 @@ let pendingTap = null;
 /** A press currently resting on a tap zone, so a click can charge a lob like a button does. */
 let zoneHold = null;
 let pausePressed = false;
+
+/**
+ * AIMING A KICK. There is no stick: a finger dragged anywhere pushes the target the same distance on the screen,
+ * and the thumb holding KICK can slide to do it too, once it has moved further than a thumb does by itself.
+ */
+const aim = { pid: null, x: 0, by: 0, thumb: null, x0: 0, sliding: false };
+const THUMB_SLOP = 16;
+/** Canvas pixels the target has been pushed since the last call. */
+export function consumeAimDrag() {
+  const v = aim.by;
+  aim.by = 0;
+  return v;
+}
+/** Where a button is, for whoever draws something around it. */
+export const touchButton = (id) => BTN[id];
 
 /** True once since the last call if the on-screen pause button was tapped. */
 export function consumePause() {
@@ -84,6 +103,39 @@ export function setTouchLayout(name) {
 /** Rectangular tap targets for this frame (play cards). Replaced every frame by the HUD. */
 export function registerTapZones(zones) {
   tapZones = zones || [];
+  scrollers = scrollersNext;
+  scrollersNext = [];
+}
+
+/**
+ * LISTS THAT SCROLL. A list says where it is while it is being drawn, and the wheel, a finger dragged up it and
+ * its scrollbar all end up in the same `scrollTo(top)`. It lasts exactly as long as the tap zones it was drawn with.
+ * `{ x, y, w, h, rowH, most, top(), scrollTo(top) }`, where `most` is the furthest down it goes.
+ */
+let scrollers = [];
+let scrollersNext = [];
+/** A list being dragged or still coasting: { s, y0, top0, bar, pid, v, at }. */
+let drag = null;
+let wheelOwed = 0;
+const SCROLL = { SLOP: 9, BAR: 18, NOTCH: 34, COAST: 4.5 };
+
+export function addScroller(s) {
+  scrollersNext.push(s);
+}
+const barAt = (s, x, y) => x > s.x + s.w && x <= s.x + s.w + SCROLL.BAR && y >= s.y && y <= s.y + s.h;
+const scrollerAt = (x, y) => scrollers.find((s) => x >= s.x && x <= s.x + s.w + SCROLL.BAR && y >= s.y && y <= s.y + s.h);
+/** The same list this frame: it is described afresh every time it is drawn. */
+const current = (s) => scrollers.find((o) => o.list === s.list);
+const slide = (s, top) => s.scrollTo(clamp(Math.round(top), 0, s.most));
+
+/** A list let go of while it was moving keeps moving for a moment. */
+function coast(dt) {
+  if (!drag || drag.pid !== null) return;
+  const s = current(drag.s);
+  drag.v *= Math.exp(-SCROLL.COAST * dt);
+  drag.at -= drag.v * dt;
+  if (!s || Math.abs(drag.v) < 1.5 || drag.at < 0 || drag.at > s.most) { drag = null; return; }
+  slide(s, drag.at);
 }
 
 /**
@@ -170,6 +222,7 @@ function releaseAll() {
   }
   stick.active = false;
   stick.mag = 0;
+  aim.pid = aim.thumb = null;
 }
 
 export function attachTouch(canvas) {
@@ -203,6 +256,7 @@ export function attachTouch(canvas) {
           b.justDown = true;
           b.heldT = 0;
           b.pid = ev.pointerId;
+          if (id === 'kick') Object.assign(aim, { thumb: ev.pointerId, x0: p.x, sliding: false });
         }
         return;
       }
@@ -210,6 +264,13 @@ export function attachTouch(canvas) {
 
     // Tap zones (play cards, receiver badges) work for a MOUSE too, without switching the
     // on-screen touch UI on — that's what makes receivers clickable on a desktop.
+    const list = scrollerAt(p.x, p.y);
+    drag = null;
+    if (list) {
+      const bar = barAt(list, p.x, p.y);
+      drag = { s: list, y0: p.y, top0: list.top(), at: list.top(), bar, on: bar, pid: ev.pointerId, v: 0, y: p.y, t: ev.timeStamp };
+      if (bar) { slide(list, ((p.y - list.y) / list.h) * (list.most + 1) - 0.5); drag.top0 = list.top(); return; }
+    }
     const z = zoneAt(p.x, p.y);
     if (z !== null) {
       zoneHold = { id: z, t: 0, pid: ev.pointerId };
@@ -218,6 +279,11 @@ export function attachTouch(canvas) {
 
     if (!enabled) return;
 
+    if (layout === 'kick') {
+      aim.pid = ev.pointerId;
+      aim.x = p.x;
+      return;
+    }
     if (p.x < VIEW_W * STICK.ZONE && !stick.active) {
       stick.active = true;
       stick.pid = ev.pointerId;
@@ -229,7 +295,38 @@ export function attachTouch(canvas) {
   };
 
   const move = (ev) => {
+    if (drag && drag.pid === ev.pointerId) {
+      const p = toCanvas(ev);
+      const s = p && current(drag.s);
+      if (!s) return;
+      const dy = p.y - drag.y0;
+      // Past a wobble it is a drag, and the row it started on was not being picked.
+      if (!drag.on && Math.abs(dy) > SCROLL.SLOP) { drag.on = true; zoneHold = null; }
+      if (!drag.on) return;
+      drag.at = clamp(drag.bar ? drag.top0 + (dy / s.h) * (s.most + s.h / s.rowH) : drag.top0 - dy / s.rowH, 0, s.most);
+      const dt = Math.max(0.004, (ev.timeStamp - drag.t) / 1000);
+      drag.v += ((p.y - drag.y) / s.rowH / dt - drag.v) * 0.4;
+      drag.y = p.y;
+      drag.t = ev.timeStamp;
+      slide(s, drag.at);
+      ev.preventDefault();
+      return;
+    }
     if (!enabled) return;
+    if (ev.pointerId === aim.pid || ev.pointerId === aim.thumb) {
+      const p = toCanvas(ev);
+      if (!p) return;
+      ev.preventDefault();
+      if (ev.pointerId === aim.thumb && !aim.sliding) {
+        if (Math.abs(p.x - aim.x0) < THUMB_SLOP) return;
+        aim.sliding = true;
+        aim.tx = p.x;
+      }
+      const k = ev.pointerId === aim.thumb ? 'tx' : 'x';
+      aim.by += p.x - aim[k];
+      aim[k] = p.x;
+      return;
+    }
     if (stick.active && ev.pointerId === stick.pid) {
       const p = toCanvas(ev);
       if (!p) return;
@@ -240,12 +337,19 @@ export function attachTouch(canvas) {
   };
 
   const up = (ev) => {
+    if (drag && drag.pid === ev.pointerId) {
+      // Held still and then let go is not a flick.
+      if (!drag.on || drag.bar || ev.timeStamp - drag.t > 70) drag = null;
+      else drag.pid = null;
+    }
     // Zone releases are handled regardless of `enabled`, so mouse clicks still land.
     if (zoneHold && zoneHold.pid === ev.pointerId) {
       pendingTap = { id: zoneHold.id, heldT: zoneHold.t };
       zoneHold = null;
     }
     if (!enabled) return;
+    if (ev.pointerId === aim.pid) aim.pid = null;
+    if (ev.pointerId === aim.thumb) aim.thumb = null;
     if (stick.active && ev.pointerId === stick.pid) {
       stick.active = false;
       stick.pid = null;
@@ -263,6 +367,19 @@ export function attachTouch(canvas) {
     }
   };
 
+  canvas.addEventListener('wheel', (ev) => {
+    if (ev.ctrlKey || !scrollers.length) return;
+    ev.preventDefault();
+    const p = toCanvas(ev);
+    const s = (p && scrollerAt(p.x, p.y)) || scrollers[0];
+    // A mouse sends a hundred at a time, a trackpad sends threes. Neither should lose the change.
+    wheelOwed += ev.deltaMode === 1 ? ev.deltaY * SCROLL.NOTCH : ev.deltaMode === 2 ? Math.sign(ev.deltaY) * s.h : ev.deltaY;
+    const rows = Math.trunc(wheelOwed / SCROLL.NOTCH);
+    if (!rows) return;
+    wheelOwed -= rows * SCROLL.NOTCH;
+    drag = null;
+    slide(s, s.top() + rows);
+  }, { passive: false });
   canvas.addEventListener('pointerdown', down, { passive: false });
   canvas.addEventListener('pointermove', move, { passive: false });
   canvas.addEventListener('pointerup', up);
@@ -279,6 +396,7 @@ export function attachTouch(canvas) {
 export function applyTouch(p, dt) {
   // Zone hold timing runs even without the touch UI, so a mouse can charge a lob.
   if (zoneHold) zoneHold.t += dt;
+  coast(dt);
   if (!enabled) return;
 
   if (stick.active) {
@@ -330,6 +448,8 @@ export function applyTouch(p, dt) {
     if (on('juke')) p.a = true;
     if (on('dive')) p.b = true;
     if (on('spin')) p.c = true;
+    // HELD, not pressed: the ring fills for as long as it is down. SNAP only ever sent the press.
+    if (on('kick')) p.a = true;
   }
 
   // Edges are cleared once read, so a press fires exactly once.
@@ -372,7 +492,7 @@ export function drawTouchControls(ctx) {
     ctx.beginPath();
     ctx.arc(stick.ox + stick.dx, stick.oy + stick.dy, 38, 0, Math.PI * 2);
     ctx.fill();
-  } else {
+  } else if (layout !== 'kick') {
     // Idle hint, so the control surface is discoverable before you touch it.
     ctx.globalAlpha = 0.15;
     ctx.strokeStyle = '#cbd8ea';

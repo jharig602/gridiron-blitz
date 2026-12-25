@@ -1,7 +1,7 @@
 import { VIEW_W } from '../tuning.js';
 import { clamp } from '../core/mathx.js';
 import { boldText, roundRect } from '../core/draw.js';
-import { registerTapZones } from '../core/touch.js';
+import { addScroller } from '../core/touch.js';
 
 /**
  * A selectable, scrolling, columned list.
@@ -15,29 +15,41 @@ import { registerTapZones } from '../core/touch.js';
  */
 
 export function createList() {
-  return { index: 0, top: 0, navLock: 0 };
+  return { index: 0, top: 0, navLock: 0, dir: '' };
+}
+
+/** Held this long before it starts to run, and then this long a row. A stick pushed all the way runs faster. */
+const REPEAT = { WAIT: 0.34, ROW: 0.075, FAST: 0.045 };
+
+/** Rows come and go: a man is released, the other franchise's list is shorter. */
+function keepIn(list, len, visible) {
+  list.index = clamp(list.index, 0, Math.max(0, len - 1));
+  list.top = clamp(list.top, 0, Math.max(0, len - visible));
+}
+
+/** Slide the window. The cursor goes with it only when it would be left behind, off the screen. */
+export function scrollList(list, top, len, visible) {
+  list.top = top;
+  list.index = clamp(list.index, top, top + visible - 1);
+  keepIn(list, len, visible);
 }
 
 /**
  * Move the cursor. Returns true if it moved, so callers can make a noise about it.
  *
- * `navLock` is a repeat delay rather than an edge, because holding down is how anyone navigates a
- * forty-row table and requiring forty discrete presses is hostile.
+ * A press moves one row AT ONCE, however fast the presses come, and a key held down starts to run after a moment:
+ * holding is how anyone gets down a forty-row table. So `keys` are HELD keys here, not presses.
  */
 export function navList(list, len, keys, dt, visible) {
   if (!len) return false;
+  const dir = ['up', 'down', 'pageUp', 'pageDown', 'home', 'end'].find((k) => keys[k]) || '';
+  const again = dir === list.dir;
+  list.dir = dir;
   list.navLock = Math.max(0, list.navLock - dt);
+  if (!dir || (again && list.navLock > 0)) return false;
+  list.navLock = !again ? REPEAT.WAIT : keys.repeat ? REPEAT.FAST : REPEAT.ROW;
 
-  let moved = 0;
-  if (keys.up) moved = -1;
-  else if (keys.down) moved = 1;
-  else if (keys.pageUp) moved = -visible;
-  else if (keys.pageDown) moved = visible;
-
-  if (!moved) return false;
-  if (list.navLock > 0) return false;
-  list.navLock = keys.repeat ? 0.07 : 0.16;
-
+  const moved = { up: -1, down: 1, pageUp: -visible, pageDown: visible, home: -len, end: len }[dir];
   list.index = clamp(list.index + moved, 0, len - 1);
   // Keep the cursor inside the window, scrolling only as far as it has to.
   if (list.index < list.top) list.top = list.index;
@@ -69,8 +81,13 @@ export function drawList(ctx, list, rows, cols, opts) {
 
   if (!rows.length) {
     boldText(ctx, empty, x + w / 2, y + 40, 17, 'rgba(150,170,200,0.6)', 'center');
-    registerTapZones([]);
     return [];
+  }
+
+  keepIn(list, rows.length, visible);
+  if (rows.length > visible) {
+    addScroller({ list, x, y, w, h: visible * rowH, rowH, most: rows.length - visible, top: () => list.top,
+      scrollTo: (top) => scrollList(list, top, rows.length, visible) });
   }
 
   const zones = [];
@@ -113,9 +130,11 @@ export function drawList(ctx, list, rows, cols, opts) {
     const thumbH = Math.max(24, trackH * (visible / rows.length));
     const t = list.top / Math.max(1, rows.length - visible);
     ctx.fillStyle = 'rgba(255,255,255,0.08)';
-    ctx.fillRect(x + w + 6, y, 4, trackH);
-    ctx.fillStyle = 'rgba(160,185,220,0.55)';
-    ctx.fillRect(x + w + 6, y + t * (trackH - thumbH), 4, thumbH);
+    roundRect(ctx, x + w + 5, y, 9, trackH, 4);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(160,185,220,0.7)';
+    roundRect(ctx, x + w + 5, y + t * (trackH - thumbH), 9, thumbH, 4);
+    ctx.fill();
 
     ctx.font = '600 11px system-ui, sans-serif';
     ctx.fillStyle = 'rgba(150,170,200,0.6)';

@@ -2,6 +2,7 @@ import { MOVE } from '../tuning.js';
 import { clamp } from './mathx.js';
 import { bindingsFor, extraKeys, keyJob, swapped, buttonName, keyName } from './bindings.js';
 import { steamPads, watchSteamPads } from './steampad.js';
+import { isTouchEnabled } from './touch.js';
 
 /**
  * Keyboard + Gamepad -> one abstract action set.
@@ -173,6 +174,9 @@ export function keyPressed(code) {
   pressed.delete(code);
   return true;
 }
+
+/** Is any of these down right now? */
+export const keyHeld = (...codes) => anyHeld(codes);
 
 function anyHeld(codes) {
   for (const c of codes) if (held.has(c)) return true;
@@ -411,6 +415,7 @@ export function labelFor(action, slot = 0) {
 
 /** A menu's line of small print, written for a keyboard, reworded for a controller. */
 export function legend(text, slot = 0) {
+  if (isTouchEnabled() && !onPad(slot)) return /ARROWS move/.test(text) ? 'TAP TO CHOOSE   -   DRAG A LIST TO SCROLL IT' : 'TAP TO CHOOSE';
   if (!onPad(slot)) return text;
   return text
     .replace(/ {3}-? *F full screen/, '')

@@ -3,7 +3,7 @@ import { onAir } from '../data/crews.js';
 import { VIEW_W, VIEW_H, TURBO, MOVES, RULES, KICK, FIELD, STADIUM } from '../tuning.js';
 import { clamp } from '../core/mathx.js';
 import { boldText, roundRect, setFont } from '../core/draw.js';
-import { registerTapZones, isTouchEnabled } from '../core/touch.js';
+import { registerTapZones, isTouchEnabled, touchButton } from '../core/touch.js';
 import { onPad, labelFor } from '../core/input.js';
 import { nextScoreWins, downLabel, clockLabel, quarterLabel, toGo } from '../game/playstate.js';
 import { feed as boothFeed } from '../game/announcer.js';
@@ -340,9 +340,11 @@ function drawPatMeter(ctx, state) {
 
   // --- the power ring ----------------------------------------------------------------------------
   // Bottom right: the booth caption owns the bottom centre and the meters the bottom left.
-  const cx = VIEW_W - 118;
-  const cy = VIEW_H - 150;
-  const R = 46;
+  // On a touchscreen it goes round the KICK button, outside the thumb that is on it.
+  const thumb = touch && pk.human && pk.slot === 0 && pk.stage !== 'flight' ? touchButton('kick') : null;
+  const cx = thumb ? thumb.x : VIEW_W - 118;
+  const cy = thumb ? thumb.y : VIEW_H - 150;
+  const R = thumb ? thumb.r + 24 : 46;
   const a0 = -Math.PI / 2;
   const at = (f) => a0 + Math.PI * 2 * Math.min(1, Math.max(0, f));
   ctx.save();
@@ -351,7 +353,7 @@ function drawPatMeter(ctx, state) {
   ctx.beginPath();
   ctx.arc(cx, cy, R + 16, 0, Math.PI * 2);
   ctx.fill();
-  ctx.lineWidth = 12;
+  ctx.lineWidth = thumb ? 20 : 12;
   ctx.strokeStyle = 'rgba(255,255,255,0.12)';
   ctx.beginPath();
   ctx.arc(cx, cy, R, 0, Math.PI * 2);
@@ -369,7 +371,7 @@ function drawPatMeter(ctx, state) {
   // The fill.
   const f = pk.released ?? pk.fill;
   const late = pk.stage === 'snap' && pk.released == null && pk.pressT > KICK.BLOCK_TIME - 0.45;
-  ctx.lineWidth = 7;
+  ctx.lineWidth = thumb ? 12 : 7;
   ctx.strokeStyle = late ? (Math.floor(state.time * 14) % 2 ? '#ff4a3a' : '#ffd23f')
     : f < lo ? '#ffd23f' : f <= hi ? '#7dffa8' : '#ff7a5c';
   if (f > 0.001) {
@@ -380,17 +382,17 @@ function drawPatMeter(ctx, state) {
   ctx.restore();
 
   const centre = pk.stage === 'flight' ? '' : lo >= 1 ? 'OUT OF RANGE' : `${Math.round(f * 100)}%`;
-  boldText(ctx, centre, cx, cy + 6, lo >= 1 ? 11 : 18, lo >= 1 ? '#ff9a6b' : '#ffffff', 'center');
+  boldText(ctx, centre, cx, thumb ? cy - R - 24 : cy + 6, thumb ? 20 : lo >= 1 ? 11 : 18, lo >= 1 ? '#ff9a6b' : '#ffffff', 'center');
 
   // --- what to do ------------------------------------------------------------------------------
   let msg = '';
   if (!pk.human) msg = pk.stage === 'flight' ? '' : 'THE KICKER IS SET';
   else if (pk.stage === 'lineup' || pk.stage === 'ready') {
-    msg = touch ? 'HOLD THE BUTTON TO SNAP  •  LET GO TO KICK  •  STICK STEERS'
+    msg = touch ? 'DRAG ANYWHERE TO AIM  •  HOLD KICK  •  LET GO IN THE GREEN'
       : onPad(pk.slot > 0 ? 1 : 0) ? `HOLD ${labelFor('a', pk.slot > 0 ? 1 : 0)} TO SNAP  •  LET GO TO KICK  •  STICK STEERS`
         : 'HOLD SPACE TO SNAP  •  LET GO TO KICK  •  ARROWS STEER';
   } else if (pk.stage === 'snap' && pk.released == null) {
-    msg = late ? 'KICK IT!' : f < lo ? 'KEEP HOLDING…' : f <= hi ? 'NOW!' : 'TOO MUCH — LET GO!';
+    msg = late ? 'KICK IT!' : f < lo ? (pk.tapped ? 'WAIT FOR THE GREEN…' : 'KEEP HOLDING…') : f <= hi ? 'NOW!' : pk.tapped ? 'TOO MUCH — KICK IT!' : 'TOO MUCH — LET GO!';
   }
   if (msg) boldText(ctx, msg, VIEW_W / 2, VIEW_H - 36, msg === 'NOW!' || msg === 'KICK IT!' ? 24 : 15,
     msg === 'KICK IT!' ? '#ff6a4a' : '#e6edf6', 'center');
