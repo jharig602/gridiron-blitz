@@ -15,6 +15,7 @@ import { sky, setSky, FAIR } from '../game/weather.js';
 import { runSettingsTest } from '../game/settings.test.js';
 import { runPlaybookTest } from '../data/playbooks.test.js';
 import { runKickTest } from '../game/kicking.test.js';
+import { runArcadeTest } from '../arcade/arcade.test.js';
 import { runOvertimeTest } from '../game/overtime.test.js';
 import { squadReport } from '../game/squad.js';
 import { makePlayer } from '../game/entities.js';
@@ -743,7 +744,7 @@ export function installDebug({ state, loop, ctx, update, render, menus, resetSan
     const files = [
       'game/ball.js', 'game/defense.js', 'game/offense.js', 'game/physics.js',
       'game/hits.js', 'game/entities.js', 'game/formations.js', 'game/playstate.js',
-      'game/field.js', 'game/stadium.js', 'game/announcer.js',
+      'game/field.js', 'game/stadium.js', 'game/announcer.js', 'game/perks.js',
       'core/camera.js', 'core/draw.js', 'core/input.js', 'core/loop.js', 'core/audio.js',
       'tuning.js',
     ];
@@ -777,6 +778,8 @@ export function installDebug({ state, loop, ctx, update, render, menus, resetSan
   DBG.kickTest = () => runKickTest();
   DBG.atmosphereTest = () => runAtmosphereTest();
   DBG.overtimeTest = () => runOvertimeTest();
+  /** The gauntlet, the daily drive, the trophies and the perks. */
+  DBG.arcadeTest = () => runArcadeTest();
   /**
    * Every setting measurably changes something. The physics mutators are measured through
    * DBG.feel(), so they are checked against the same numbers every other physics change is.
@@ -790,7 +793,7 @@ export function installDebug({ state, loop, ctx, update, render, menus, resetSan
   DBG.trace = () => window.GAME?.brain?.trace();
 
   // Every baseline is a fair-weather number, whatever it was doing outside in the last game.
-  for (const id of ['feel', 'ratingsTest', 'squadTest', 'kickTest', 'settingsTest']) {
+  for (const id of ['feel', 'ratingsTest', 'squadTest', 'kickTest', 'settingsTest', 'arcadeTest']) {
     const run = DBG[id];
     DBG[id] = (...a) => {
       const was = sky;

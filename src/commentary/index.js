@@ -548,6 +548,8 @@ export function createCommentary(speak) {
     setSeason,
     season: () => mem.season,
     takeRecord,
+    /** A game picked up near its end: the score is already this. */
+    catchUp(score) { score.forEach((n, i) => { mem.teams[i].score = n; }); mem.leader = score[0] === score[1] ? null : score[0] > score[1] ? 0 : 1; mem.quarter = 4; },
     checkMarks,
     beginPlay,
     endPlay,

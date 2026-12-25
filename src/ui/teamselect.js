@@ -33,7 +33,8 @@ const GRID_Y = 194;
 
 export function createSelectState() {
   // 'solo' | 'versus' | 'coop'. Versus puts a player on each team; co-op puts both on one.
-  return { side: 0, cursor: 0, picks: [0, 1], done: false, mode: 'solo' };
+  // `extra`: teams from outside the league that this player has earned. See data/ghosts.js.
+  return { side: 0, cursor: 0, extra: [], picks: [0, 1], done: false, mode: 'solo' };
 }
 
 const columnX = (c) => GRID_X + c * (CELL_W + GAP) + (c >= COLS / 2 ? SPLIT : 0);
@@ -82,7 +83,7 @@ export function updateTeamSelect(sel, pad, keys, rand, keys2) {
 
   // --- keyboard / stick
   const step = (k.left ? -1 : 0) + (k.right ? 1 : 0) + (k.up ? -COLS : 0) + (k.down ? COLS : 0);
-  if (step) sel.cursor = ORDER[(ORDER.indexOf(sel.cursor) + step + ORDER.length) % ORDER.length];
+  if (step) sel.cursor = move(sel, k, step);
 
   if (keys.players) { cycleMode(sel); return null; }
   if (k.random) {
@@ -98,20 +99,35 @@ export function updateTeamSelect(sel, pad, keys, rand, keys2) {
   return null;
 }
 
+/** The old clubs are a fifth row, under the grid, either side of the buttons. */
+function move(sel, k, step) {
+  const { extra } = sel;
+  if (sel.cursor < 0) {
+    const at = extra.indexOf(sel.cursor);
+    if (k.left || k.right) return extra[(at + (k.right ? 1 : -1) + extra.length) % extra.length];
+    return ORDER[(k.up ? (ROWS - 1) * COLS : 0) + Math.min(COLS - 1, at)];
+  }
+  const at = ORDER.indexOf(sel.cursor);
+  const row = Math.floor(at / COLS);
+  if (extra.length && ((k.down && row === ROWS - 1) || (k.up && !row))) return extra[Math.min(extra.length - 1, at % COLS)];
+  return ORDER[(at + step + ORDER.length) % ORDER.length];
+}
+const ghostRect = (n) => ({ x: n < 3 ? 40 + n * 100 : VIEW_W - 40 - 96 - (5 - n) * 100, y: GRID_Y + ROWS * (CELL_H + GAP) + 36, w: 96, h: 62 });
+
 function advance(sel) {
   if (sel.side === 0) {
     sel.side = 1;
     // Never open the away grid on the team that was just taken.
-    if (sel.cursor === sel.picks[0]) sel.cursor = ORDER[(ORDER.indexOf(sel.cursor) + 1) % ORDER.length];
+    if (sel.cursor === sel.picks[0]) sel.cursor = sel.cursor < 0 ? ORDER[0] : ORDER[(ORDER.indexOf(sel.cursor) + 1) % ORDER.length];
     return null;
   }
   // Can't play yourself.
-  if (sel.picks[1] === sel.picks[0]) sel.picks[1] = (sel.picks[1] + 1) % TEAMS.length;
+  if (sel.picks[1] === sel.picks[0]) sel.picks[1] = sel.picks[0] < 0 ? 0 : (sel.picks[1] + 1) % TEAMS.length;
   sel.done = true;
   return { type: 'start' };
 }
 
-export function drawTeamSelect(ctx, sel, time, career = false) {
+export function drawTeamSelect(ctx, sel, time, career = false, run = false) {
   ctx.fillStyle = '#080b12';
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
@@ -120,6 +136,7 @@ export function drawTeamSelect(ctx, sel, time, career = false) {
     ctx,
     career
       ? 'PICK YOUR FRANCHISE'
+      : run ? 'WHO IS RUNNING THE GAUNTLET?'
       : sel.side === 0
       ? (sel.mode === 'versus' ? 'PLAYER 1  -  PICK YOUR TEAM' : sel.mode === 'coop' ? 'PICK YOUR TEAM' : 'PICK YOUR TEAM')
       : (sel.mode === 'versus' ? 'PLAYER 2  -  PICK YOUR TEAM' : 'PICK YOUR OPPONENT'),
@@ -173,6 +190,28 @@ export function drawTeamSelect(ctx, sel, time, career = false) {
     if (!taken) zones.push({ id: `t${i}`, x: r.x, y: r.y, w: r.w, h: r.h });
   });
 
+  sel.extra.forEach((i, n) => {
+    const t = TEAMS[i];
+    const r = ghostRect(n);
+    const on = i === sel.cursor;
+    const taken = sel.side === 1 && i === sel.picks[0];
+    ctx.globalAlpha = taken ? 0.32 : 1;
+    ctx.fillStyle = t.color;
+    roundRect(ctx, r.x, r.y, r.w, r.h, 7);
+    ctx.fill();
+    ctx.strokeStyle = on ? '#ffd23f' : 'rgba(0,0,0,0.55)';
+    ctx.lineWidth = on ? 4 : 2;
+    ctx.stroke();
+    teamBadge(ctx, i, r.x + 24, r.y + 24, 13);
+    boldText(ctx, t.abbr, r.x + 66, r.y + 31, 17, t.accent, 'center');
+    ctx.font = '600 10px system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.textAlign = 'center';
+    ctx.fillText(t.name.toUpperCase(), r.x + r.w / 2, r.y + r.h - 6);
+    ctx.globalAlpha = 1;
+    if (!taken) zones.push({ id: `t${i}`, ...r });
+  });
+
   // Selected team's full name, its overall, and the star it is built around — so picking a team
   // is an informed choice rather than picking a colour.
   const cur = TEAMS[sel.cursor];
@@ -184,7 +223,7 @@ export function drawTeamSelect(ctx, sel, time, career = false) {
   const star = roster.players.find((p) => p.star)
     || roster.players.slice().sort((a, b) => b.overall - a.overall)[0];
   const ovrColor = roster.overall >= 82 ? '#8fd6a0' : roster.overall <= 73 ? '#ff8a6b' : '#dfe6f0';
-  boldText(ctx, `EST. ${cur.est}  ·  ${divisionName(cur).toUpperCase()}  ·  OVR ${roster.overall}  ${cur.bias}`, VIEW_W / 2 - 230, baseY, 16, ovrColor, 'right');
+  boldText(ctx, `EST. ${cur.est}  ·  ${cur.folded ? `FOLDED ${cur.folded}` : cur.div ? divisionName(cur).toUpperCase() : 'ALL TIME'}  ·  OVR ${roster.overall}  ${cur.bias}`, VIEW_W / 2 - 230, baseY, 16, ovrColor, 'right');
   if (star) {
     boldText(ctx, `★ ${star.role} ${star.name.last.toUpperCase()} ${star.overall}`,
       VIEW_W / 2 + 230, baseY, 19, '#ffd23f', 'left');
@@ -263,7 +302,8 @@ function drawButton(ctx, r, label, color, time, pulse = false) {
 
 /** SOLO -> VERSUS -> CO-OP -> SOLO. One button, because three buttons for one choice is a menu. */
 export function cycleMode(sel) {
-  sel.mode = sel.mode === 'solo' ? 'versus' : sel.mode === 'versus' ? 'coop' : 'solo';
+  // Nobody is against you in the gauntlet but the gauntlet.
+  sel.mode = sel.run ? (sel.mode === 'solo' ? 'coop' : 'solo') : sel.mode === 'solo' ? 'versus' : sel.mode === 'versus' ? 'coop' : 'solo';
 }
 
 export const MODE_LABEL = {

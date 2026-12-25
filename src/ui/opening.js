@@ -94,7 +94,7 @@ export function drawOpening(ctx, op) {
   if (id === 'title') {
     const y = 250;
     slab(ctx, 140 - (1 - ease) * 160, y, 1000, 190, gold);
-    boldText(ctx, 'PRIMETIME', VIEW_W / 2, y + 88, 92, gold, 'center');
+    boldText(ctx, op.head || 'PRIMETIME', VIEW_W / 2, y + 88, 92, gold, 'center');
     boldText(ctx, op.big, VIEW_W / 2, y + 146, fit(ctx, op.big, 820, 40), '#ffffff', 'center');
     boldText(ctx, `${away.name.toUpperCase()}  AT  ${home.name.toUpperCase()}`, VIEW_W / 2, y + 176, 18, '#9fb2cc', 'center');
   } else if (id === 'matchup') {
@@ -105,6 +105,7 @@ export function drawOpening(ctx, op) {
     side(ctx, op, 1, 90 - push, y, 480);
     side(ctx, op, 0, 710 + push, y, 480);
     boldText(ctx, 'AT', VIEW_W / 2, y + 102, 44, gold, 'center');
+    if (op.tag) boldText(ctx, op.tag, VIEW_W / 2, y - 28, 34, gold, 'center');
     ctx.fillStyle = 'rgba(6,9,16,0.72)';
     roundRect(ctx, VIEW_W / 2 - 300, y + 188, 600, op.sky ? 64 : 38, 10);
     ctx.fill();

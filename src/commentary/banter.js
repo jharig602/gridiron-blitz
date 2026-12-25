@@ -4,6 +4,7 @@ import { TALK, MIXES, WORDS } from '../data/bartalk.js';
 import { GAME_TALK, MORE_STAKES } from '../data/gametalk.js';
 import { WEATHER_TALK } from '../data/weathertalk.js';
 import { ABROAD, VISITORS, RIVALS } from '../data/abroad.js';
+import { GHOSTS_ANY, GHOSTS_EACH, GHOSTS_HELLO, LEGENDS_HELLO } from '../data/ghosttalk.js';
 import { markSaid, lastSaidAt, fillSlots, numberWord, spice } from '../data/phrasebook.js';
 
 /**
@@ -44,6 +45,8 @@ function mix(lines) {
     return drawn[name];
   }));
 }
+
+const ghostFacts = (x, i) => ({ T: x.team(i), O: x.team(1 - i), y: x.teams[i].folded });
 
 /** Everything he might bring up. Returns [weight, lines] or null; `x` is the state of the game. */
 const TOPICS = {
@@ -208,6 +211,13 @@ const TOPICS = {
     if (here && (!far || Math.random() < 0.75)) return [2.2, pick(put(here, f))];
     return far ? [1.1, pick(put(VISITORS, f))] : null;
   },
+  /** One of these teams has not existed for a while. */
+  ghosts(x) {
+    const i = x.teams.findIndex((t) => GHOSTS_EACH[t.abbr]);
+    if (i < 0) return null;
+    const t = x.teams[i];
+    return [3.4, pick(put(t.folded && Math.random() < 0.6 ? GHOSTS_ANY : GHOSTS_EACH[t.abbr], ghostFacts(x, i)))];
+  },
   /** What it is doing outside. Early on it is the first thing anybody would mention. */
   weather(x) {
     const w = onAir.sky;
@@ -361,7 +371,8 @@ export function createBanter(mem) {
         const hello = pick(crew.opens);
         const [star, star2] = opening ? opening.sides.map((o) => o.star?.name.last) : [];
         if (!star || !star2) return voice(hello, level);
-        const preview = pick(more('preview', { T: x.team(0), O: x.team(1), star, star2 }));
+        const ghost = teams.findIndex((t) => GHOSTS_EACH[t.abbr]);
+        const preview = ghost >= 0 ? pick(put(teams[ghost].folded ? GHOSTS_HELLO : LEGENDS_HELLO, ghostFacts(x, ghost))) : pick(more('preview', { T: x.team(0), O: x.team(1), star, star2 }));
         markSaid(key(preview));
         return voice([...hello, ...preview], level);
       }
@@ -447,5 +458,6 @@ const FAKE = { who: 'Rivers', full: 'Al Rivers', line: '8 of 11 for 97 yards', t
 
 /** Every line there is, for the grammar and language tests. */
 export const TALK_LINES = () => [...TALK, ...CREWS.flatMap((c) => [...c.opens, ...c.idle, ...c.sagas.flat()]), ...Array.from({ length: 400 }, () => mix(MIXES[Math.floor(Math.random() * MIXES.length)])), ...Object.values(PREDICT).map((l) => l), ...RIGHT, ...Object.values(WRONG).flat(),
+  ...put([...GHOSTS_ANY, ...Object.values(GHOSTS_EACH).flat(), ...GHOSTS_HELLO, ...LEGENDS_HELLO], { ...FAKE, y: '1941' }),
   ...put([...Object.values(ABROAD).flat(), ...VISITORS, ...RIVALS], { ...FAKE, from: 'Spain', D: 'The Iron North' }),
   ...Object.values(GAME_TALK).flat().map((x) => x.map((l) => l.replace(/\{(\w+)\}/g, (m, k) => FAKE[k] ?? m)))];

@@ -1,4 +1,4 @@
-import { VIEW_W, VIEW_H, FIELD, HIT, BALL, RULES, PLAYAI, SIM, MOVE, FIRE, CELEB, SQUAD, SEASON, KICK, SPRITE, COMMENTARY, CATCHUP, LATE, MOVES, WEATHER } from './tuning.js';
+import { VIEW_W, VIEW_H, FIELD, HIT, BALL, RULES, PLAYAI, SIM, MOVE, FIRE, CELEB, SQUAD, SEASON, KICK, SPRITE, COMMENTARY, CATCHUP, LATE, MOVES, WEATHER, DAILY, GAUNTLET } from './tuning.js';
 import { clamp } from './core/mathx.js';
 import { stream } from './core/rng.js';
 import { createLoop } from './core/loop.js';
@@ -78,6 +78,11 @@ import {
 } from './game/settings.js';
 import { applyRatings, bestReturner, returnSpeedOf, puntReturnYards } from './data/ratings.js';
 import { createSquad, activePlayer, chooseLineup, endOfPlay, chargeExertion, chargeWind, fatigueMult, rollInjury, stateOf, takeEvents, squadReport, nextManUp, lostToday } from './game/squad.js';
+import * as arcade from './arcade/index.js';
+import { current as gauntletRun, start as startGauntlet, unlockedGhosts } from './arcade/gauntlet.js';
+import { brag, dayKey as arcadeDay, today as dailyToday, streak as dailyStreak } from './arcade/daily.js';
+import { TROPHIES, trophyCount } from './arcade/trophies.js';
+import { createArcadeUI, updateArcade, drawArcade, drawVerdict } from './ui/arcade.js';
 import { createLockIn, dropLockIn, stepLockIn, drawLockIn } from './ui/lockin.js';
 import { createSelectState, updateTeamSelect, drawTeamSelect } from './ui/teamselect.js';
 import { createTitleState, updateTitle, drawTitle } from './ui/title.js';
@@ -286,6 +291,8 @@ function updateTitleScreen(dt) {
  */
 function setScreen(name) {
   state.lockIn = null;
+  // Nothing a gauntlet or a daily drive changed may outlive it.
+  if (!['game', 'settings', 'controls'].includes(name)) arcade.leave();
   state.screen = name;
   state.inputCooldown = 0.12;
 }
@@ -535,7 +542,8 @@ function savesNote(text, good) {
 const PAUSE_ITEMS = [
   { id: 'resume', label: 'RESUME' },
   { id: 'settings', label: 'SETTINGS' },
-  { id: 'quit', label: 'QUIT TO MENU' },
+  // Said out loud before it is pressed: leaving one of these counts.
+  { id: 'quit', get label() { return arcade.live?.kind === 'gauntlet' ? 'QUIT, AND LOSE A LIFE' : arcade.live?.kind === 'daily' && arcade.live.counts ? 'QUIT, AND USE UP A TRY' : 'QUIT TO MENU'; } },
 ];
 
 function updatePauseMenu(dt) {
@@ -566,7 +574,7 @@ function updatePauseMenu(dt) {
   else if (chose === 'settings') { state.settings.from = 'pause'; setScreen('settings'); }
   else {
     togglePause(false);
-    if (state.careerGame) { state.careerGame = null; setScreen('season'); }
+    if (arcade.live) { arcade.quit(); toArcade(arcade.live.kind); } else if (state.careerGame) { state.careerGame = null; setScreen('season'); }
     else backToSelect();
   }
 }
@@ -664,7 +672,7 @@ function updateModeScreen(dt) {
   if (up) m.index = (m.index - 1 + items.length) % items.length;
 
   const tap = consumeTap();
-  if (tap && typeof tap.id === 'string' && tap.id.startsWith('mode')) {
+  if (tap && typeof tap.id === 'string' && tap.id.startsWith('mode') && items[Number(tap.id.slice(4))]) {
     m.index = Number(tap.id.slice(4));
     chooseMode(items[m.index].id);
     consumeEdges(p);
@@ -676,11 +684,36 @@ function updateModeScreen(dt) {
   consumeEdges(p);
   consumeEdges(p2);
 
-  if (back) { setScreen('title'); return; }
+  if (back) {
+    if (!m.careers) { setScreen('title'); return; }
+    m.careers = false;
+    m.index = modeItems().findIndex((it) => it.id === 'careers');
+    state.inputCooldown = 0.12;
+    return;
+  }
   if (confirm) chooseMode(items[m.index].id);
 }
 
+/** What the gauntlet and the daily drive have to say for themselves on the menu. */
+function arcadeBlurb(kind) {
+  if (kind === 'gauntlet') {
+    const run = gauntletRun();
+    return run && !run.over ? `Game ${run.rung + 1} of ${GAUNTLET.RUNGS} is waiting, with ${run.lives} ${run.lives === 1 ? 'life' : 'lives'} left.` : 'Eight games, each one harder. Three lives. The Legends at the end.';
+  }
+  const t = dailyToday();
+  const s = dailyStreak();
+  return `${t.stars == null ? 'Two minutes or less, one chance to win it. New every day.' : t.stars ? 'Done for today. A new one tomorrow.' : 'A new one tomorrow.'}${s > 1 ? `  ${s} days in a row.` : ''}`;
+}
+
 function modeItems() {
+  if (state.mode.careers) {
+    return [
+      { id: 'career', label: 'ONE PLAYER', blurb: 'A full season, playoffs, the Blitz Bowl, then the draft. Year after year.' },
+      { id: 'careerCoop', label: 'TWO PLAYERS, ONE TEAM', blurb: 'One franchise, both of you on the field for every game.' },
+      { id: 'careerRival', label: 'TWO PLAYERS, RIVALS', blurb: 'A franchise each in one league. Draft, trade and meet twice a year.' },
+      ...(season.listSaves().length ? [] : [{ id: 'load', label: 'LOAD A CAREER FILE', blurb: 'Bring in a career you saved to a file from another browser or computer.' }]),
+    ];
+  }
   const items = [
     { id: 'exhibition', label: 'EXHIBITION', blurb: 'One game. Pick two teams and go.' },
   ];
@@ -693,13 +726,12 @@ function modeItems() {
         ? season.saveSummary() || 'Pick up your saved league where you left it.'
         : 'Choose which of your saved leagues to play.',
     });
-  } else {
-    items.push({ id: 'load', label: 'LOAD A CAREER FILE', blurb: 'Bring in a career you saved to a file from another browser or computer.' });
   }
   items.push(
-    { id: 'career', label: 'NEW CAREER', blurb: 'A full season, playoffs, the Blitz Bowl, then the draft.' },
-    { id: 'careerCoop', label: 'CAREER — CO-OP', blurb: 'One franchise, both of you on the field for every game.' },
-    { id: 'careerRival', label: 'CAREER — RIVALS', blurb: 'A franchise each in one league. Draft, trade and meet twice a year.' },
+    { id: 'careers', label: 'NEW CAREER', blurb: 'A full season, playoffs, the Blitz Bowl, then the draft. One player or two.' },
+    { id: 'gauntlet', label: 'THE GAUNTLET', blurb: arcadeBlurb('gauntlet') },
+    { id: 'daily', label: 'DAILY DRIVE', blurb: arcadeBlurb('daily') },
+    { id: 'trophies', label: 'TROPHIES', blurb: `${trophyCount()} of ${TROPHIES.length} won.` },
     { id: 'settings', label: 'SETTINGS', blurb: 'Announcers, difficulty, quarter length, and the fun modes.' },
   );
   return items;
@@ -713,8 +745,11 @@ function chooseMode(id) {
     setScreen('select');
     state.select = createSelectState();
     state.select.mode = state.seatMode;
+    state.select.extra = unlockedGhosts();
     return;
   }
+  if (id === 'careers') { state.mode.careers = true; state.mode.index = 0; state.inputCooldown = 0.12; return; }
+  if (id === 'gauntlet' || id === 'daily' || id === 'trophies') { season.end(); state.careerMode = false; toArcade(id); return; }
   if (id === 'settings') {
     state.settings.from = 'mode';
     setScreen('settings');
@@ -745,6 +780,110 @@ function chooseMode(id) {
   // A rival career uses BOTH grids — one franchise each — so player two drives the second, which
   // is exactly what 'versus' means to the team-select screen.
   state.select.mode = state.careerType === 'rival' ? 'versus' : 'solo';
+}
+
+// ---------------------------------------------------------------------------------------------
+// THE ARCADE — the gauntlet, the daily drive and the trophies. Rules in arcade/, pages in ui/arcade.js.
+// ---------------------------------------------------------------------------------------------
+
+function toArcade(view) {
+  const fresh = state.arcadeUI;
+  setScreen('arcade');
+  state.pickingRun = null;
+  state.postgame = null;
+  state.opening = null;
+  state.arcadeUI = createArcadeUI(view);
+  if (fresh && view === 'gauntlet') state.arcadeUI.heat = Math.min(fresh.heat, state.arcadeUI.heat);
+  state.bannerT = 0;
+  killBall(state.ball);
+  setTouchLayout('none');
+  stopAnnouncer();
+}
+
+function updateArcadeScreen(dt) {
+  const p = pad(0);
+  const p2 = pad(1);
+  const keys = {
+    left: edge('al', p.moveX < -0.5 || p2.moveX < -0.5 || keyPressed('ArrowLeft') || keyPressed('KeyA')),
+    right: edge('ar', p.moveX > 0.5 || p2.moveX > 0.5 || keyPressed('ArrowRight') || keyPressed('KeyD')),
+    confirm: !screenBusy() && button(p.startPressed || p.aPressed || p2.startPressed || p2.aPressed, 'Enter'),
+  };
+  const back = wantsBack(p.bPressed, p2.bPressed);
+  consumeEdges(p);
+  consumeEdges(p2);
+  if (back) { state.mode.careers = false; setScreen('mode'); return; }
+  const ui = state.arcadeUI;
+  const did = updateArcade(ui, keys, dt);
+  if (!did) return;
+  if (did.id === 'took') { audio.slam(); return; }
+  audio.blip(660, 0.06, 0.12);
+  if (did.id === 'pick') {
+    setScreen('select');
+    state.pickingRun = true;
+    state.pickingCareerTeam = false;
+    state.select = createSelectState();
+    state.select.run = true;
+    state.select.extra = unlockedGhosts();
+  } else if (did.id === 'copy') {
+    const line = brag(arcadeDay(), location.protocol === 'https:' ? location.origin + location.pathname : '');
+    const done = (ok) => { ui.note = ok ? 'COPIED. PASTE IT TO SOMEBODY.' : 'THIS BROWSER WOULD NOT LET ME COPY IT'; ui.noteT = 3; };
+    if (navigator.clipboard) navigator.clipboard.writeText(line).then(() => done(true), () => done(false)); else done(false);
+  } else if (did.id === 'play' && ui.view === 'daily') startDaily();
+  else if (did.id === 'play') {
+    const f = arcade.beginGauntlet(gauntletRun());
+    setMatchup(f.home, f.away);
+    startGame(f.mode, f.side);
+  }
+}
+
+/** Straight into the last minute of a game that never happened. */
+function startDaily() {
+  const f = arcade.beginDaily();
+  const { c } = arcade.live;
+  setMatchup(f.home, f.away);
+  startGame('solo', 0);
+  state.opening = null;
+  clearBooth();
+  const g = state.game;
+  Object.assign(g, { quarter: RULES.QUARTERS, clock: c.clock, clockStopped: true, pendingBoundary: null, isKickoff: false, pendingTurnover: false, score: c.score.slice(), openingKicker: null });
+  brain.catchUp(c.score);
+  newDrive(g, c.ball ? 0 : 1, c.at);
+  if (c.down === 4) { g.down = 4; g.firstDownY = Math.min(100, c.at + c.toGo); }
+  beginPlayCall();
+  setTouchLayout('presnap');
+  say(c.name, 2.4);
+  audio.whistle();
+}
+
+/** Every frame of a daily drive: is it over, and has everybody had a look at how? */
+function watchDaily(dt) {
+  const v = arcade.watch(state.game);
+  if (v) {
+    if (v === 'won') { audio.roar(1.6); audio.fanfare(); state.crowdFlash = 3; } else audio.whistle(true);
+    state.bannerT = 0;
+  }
+  const o = arcade.live?.over;
+  if (!o) return false;
+  o.t += dt;
+  let go = o.t > DAILY.MOST;
+  if (o.t > DAILY.HOLD) {
+    if (consumeTap()) go = true;
+    const p = pad(0);
+    if (p.startPressed || p.aPressed || p.bPressed || p.cPressed || keyPressed('Enter')) { consumeEdges(p); go = true; }
+  }
+  if (go) toArcade('daily');
+  return true;
+}
+
+/** The final whistle of any kind of game, once. */
+function wholeGame() {
+  if (state.whistled) return;
+  state.whistled = true;
+  const g = state.game;
+  state.prizes = arcade.whistle({
+    mem: brain.mem, score: g.score, ot: !!g.ot, side: state.humanTeam, foe: matchup[1 - state.humanTeam], mode: state.seatMode,
+    watched: state.autopilot || autoplayOn(), record: state.brokeRecord, sky: (sky.kind === 'dome' ? '' : sky.kind),
+  });
 }
 
 function updateSelectScreen(dt) {
@@ -780,7 +919,7 @@ function updateSelectScreen(dt) {
     if (back && held.then) {
       state.lockIn = dropLockIn();
       state.select.done = false;
-      if (state.pickingCareerTeam && state.careerType !== 'rival') state.select.side = 0;
+      if (state.pickingRun || (state.pickingCareerTeam && state.careerType !== 'rival')) state.select.side = 0;
       state.inputCooldown = 0.12;
       return;
     }
@@ -799,14 +938,21 @@ function updateSelectScreen(dt) {
     }
     state.pickingCareerTeam = false;
     state.careerMode = false;
-    setScreen('mode');
+    if (state.pickingRun) toArcade('gauntlet'); else setScreen('mode');
     return;
   }
 
   const was = state.select.side;
   const action = updateTeamSelect(state.select, p, keys, rand, keys2);
   // The first of two: his name goes up while the next one is being chosen.
-  if (was === 0 && state.select.side === 1 && !(state.pickingCareerTeam && state.careerType !== 'rival')) state.lockIn = createLockIn([state.select.picks[0]]);
+  if (was === 0 && state.select.side === 1 && !state.pickingRun && !(state.pickingCareerTeam && state.careerType !== 'rival')) state.lockIn = createLockIn([state.select.picks[0]]);
+
+  if (state.pickingRun) {
+    if (state.select.side !== 1 && !action) return;
+    const team = action?.type === 'blitz' ? randomTeam(rand) : state.select.picks[0];
+    state.lockIn = createLockIn([team], () => { startGauntlet(team, state.arcadeUI.heat, undefined, state.select.mode !== 'solo'); toArcade('gauntlet'); });
+    return;
+  }
 
   // Starting a career picks franchises off the same grid an exhibition uses.
   //
@@ -825,6 +971,7 @@ function updateSelectScreen(dt) {
         teams = [first, second];
       }
       state.lockIn = createLockIn(teams, () => {
+        state.mode.careers = false;
         state.pickingCareerTeam = false;
         season.begin(teams, undefined, state.careerType);
         setMatchup(teams[0], teams[1] ?? (teams[0] === 0 ? 1 : 0));
@@ -860,6 +1007,7 @@ function updateSelectScreen(dt) {
 function startGame(mode = 'solo', side = 0) {
   setScreen('game');
   state.postgame = null;
+  Object.assign(state, { whistled: false, prizes: null, brokeRecord: false });
   Object.assign(state.game, createGame(0));
   state.humanTeam = side;
   state.seatMode = mode;
@@ -909,7 +1057,7 @@ function startGame(mode = 'solo', side = 0) {
   startKickoff(1 - side);
   // The kickoff is lined up and waits behind this. `state.quick` is a test that has no time for it.
   state.opening = createOpening({
-    big: state.primetime?.title || null, sky: `${KICKOFFS[day.slot]},  ${skyWords(sky)}`, teams: state.teams, matchup: matchup.slice(),
+    big: state.primetime ? (arcade.live?.last ? 'THE LEGENDS' : state.primetime.title) : null, head: arcade.live?.last ? 'THE LAST GAME' : null, tag: arcade.live?.title, sky: `${KICKOFFS[day.slot]},  ${skyWords(sky)}`, teams: state.teams, matchup: matchup.slice(),
     sides: [0, 1].map((i) => {
       const r = season_ && (i ? season_.away : season_.home);
       // Somebody the player will actually see do something.
@@ -961,7 +1109,8 @@ function startPostgame() {
     board, winner, facts, t: 0, index: 0, signed: false,
     label: g.ot ? 'FINAL IN OVERTIME' : 'FINAL',
     quarters: marks.map((m, i) => m.map((v, side) => v - (i ? marks[i - 1][side] : 0))),
-    buttons: state.careerGame ? [{ id: 'hub', label: 'CONTINUE' }]
+    fresh: state.prizes?.fresh || [], streak: state.prizes?.streak || 0,
+    buttons: arcade.live ? [{ id: 'run', label: 'CONTINUE' }] : state.careerGame ? [{ id: 'hub', label: 'CONTINUE' }]
       : [{ id: 'again', label: 'RUN IT BACK' }, { id: 'swap', label: 'SWITCH SIDES' }, { id: 'teams', label: 'PICK TEAMS' }],
   };
   killBall(state.ball);
@@ -995,6 +1144,7 @@ function updatePostgame(dt) {
   audio.blip(700, 0.08, 0.16);
   const [home, away] = matchup;
   if (chose.id === 'hub') finishSeasonGame();
+  else if (chose.id === 'run') toArcade('gauntlet');
   else if (chose.id === 'teams') backToSelect();
   else {
     if (chose.id === 'swap') setMatchup(away, home);
@@ -1010,6 +1160,7 @@ export function backToSelect() {
   state.select = createSelectState();
   // The player count is a preference, not a per-game choice — carry it back to the menu.
   state.select.mode = state.seatMode;
+  state.select.extra = unlockedGhosts();
   state.banner = '';
   state.bannerT = 0;
   killBall(state.ball);
@@ -1794,6 +1945,7 @@ function updateMenus(dt) {
     case 'mode': state.time += dt; updateModeScreen(dt); break;
     case 'saves': state.time += dt; updateSavesScreen(dt); break;
     case 'select': state.time += dt; updateSelectScreen(dt); break;
+    case 'arcade': state.time += dt; updateArcadeScreen(dt); break;
     case 'season': state.time += dt; updateSeasonScreen(dt); break;
     case 'settings': state.time += dt; updateSettingsScreen(dt); break;
     case 'controls': state.time += dt; updateControlsScreen(dt); break;
@@ -1837,6 +1989,7 @@ function update(dt) {
   onAir.night = isDark();
 
   const g = state.game;
+  if (arcade.live?.kind === 'daily' && watchDaily(dt)) { if (state.screen === 'game') updateLive(dt, true); return; }
   g.phaseT += dt;
   tickClock(g, dt);
 
@@ -1879,6 +2032,7 @@ function update(dt) {
       break;
     case 'final':
       // The word FINAL for a beat, then the post-game screen, which stays until somebody leaves it.
+      wholeGame();
       if (state.careerGame && !state.careerGame.filed) fileSeasonGame();
       updateLive(dt, true);
       // The booth finishes calling the play that won it, then calls the win.
@@ -3956,6 +4110,7 @@ function closeOutPlay(endY) {
   brain.endPlay(state.game, endY, state.teams);
   const mark = brain.takeRecord();
   if (mark) {
+    if (!mark.round && mark.player.team === state.humanTeam) state.brokeRecord = true;
     const who = mark.name.toUpperCase();
     say(mark.round ? `${who}: ${mark.round.toLocaleString('en-US')} CAREER ${mark.say.toUpperCase()}`
       : `${mark.kind === 'game' ? 'SINGLE GAME' : mark.kind === 'season' ? 'SEASON' : 'ALL-TIME'} RECORD: ${who}`, 3);
@@ -4088,7 +4243,8 @@ function planBroadcast(ctx) {
     else if (ctx.week >= ctx.weeks - 3 && good(home) && good(away)) big = 'PLAYOFF RACE';
     else if (h2h?.games >= 4 && Math.abs(h2h.homeWins - h2h.awayWins) <= 2) big = 'RIVALRY GAME';
     else if (ctx.week > 3 && home.place <= 2 && away.place <= 2) big = 'BATTLE OF THE BEST';
-  } else if (Math.random() < 0.2) big = 'GAME OF THE WEEK';
+  } else if (arcade.live) big = arcade.live.last ? arcade.live.title : '';
+  else if (Math.random() < 0.2) big = 'GAME OF THE WEEK';
   const primetime = lights === 'primetime' || (lights === 'auto' && !!big);
   state.primetime = primetime ? { title: big || 'GAME OF THE WEEK' } : null;
   state.venueMood = null;
@@ -4404,8 +4560,16 @@ function render(alpha) {
     return;
   }
 
+  if (state.screen === 'arcade') {
+    drawArcade(ctx, state.arcadeUI, drawTitleBackdrop);
+    drawBack(ctx);
+    drawTouchControls(ctx);
+    window.DBG?.drawOverlay(ctx);
+    return;
+  }
+
   if (state.screen === 'select') {
-    drawTeamSelect(ctx, state.select, state.time, state.pickingCareerTeam);
+    drawTeamSelect(ctx, state.select, state.time, state.pickingCareerTeam, !!state.pickingRun);
     if (state.lockIn) drawLockIn(ctx, state.lockIn);
     drawBack(ctx);
     drawTouchControls(ctx);
@@ -4480,6 +4644,7 @@ function render(alpha) {
     drawPostgame(ctx, state);
     drawBooth(ctx, state);
   } else drawHud(ctx, state);
+  if (arcade.live?.over) drawVerdict(ctx, arcade.live);
   if (state.badgeZones) registerTapZones(state.badgeZones);
   if (state.game.phase === 'playcall' && !state.paused) drawBack(ctx, '‹ MENU');
   drawTouchControls(ctx);
@@ -4672,6 +4837,7 @@ window.GAME = {
   // handoff — that `startSeasonGame` is what tells the booth the game is worth something, and
   // that an exhibition afterwards clears it again.
   startGame, startSeasonGame, catchUp: catchUpFactors,
+  arcade: { toArcade, startDaily, live: () => arcade.live },
   // The booth, for verification: boothInfo() reports which system voices actually got assigned,
   // and announce() lets a line be fired without waiting for the play to produce it.
   // The commentary brain — memory, storylines, importance, and the per-play trace.

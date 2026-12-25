@@ -20,7 +20,7 @@ const KINDS = [
   { id: 'drill', name: 'TWO-MINUTE DRILL', ball: 1, by: [4, 5], at: [20, 34], clock: [62, 80], tell: 'You need a touchdown.' },
   { id: 'kick', name: 'GET IN RANGE', ball: 1, by: [1, 2], at: [18, 30], clock: [36, 50], tell: 'A field goal wins it.' },
   { id: 'heave', name: 'ONE LAST HEAVE', ball: 1, by: [4, 5], at: [48, 60], clock: [12, 18], tell: 'There might be time for two plays.' },
-  { id: 'fourth', name: 'FOURTH AND FOREVER', ball: 1, by: [3, 5], at: [44, 62], clock: [30, 45], fourth: [14, 24], tell: 'Make it here or go home.' },
+  { id: 'fourth', name: 'FOURTH AND FOREVER', ball: 1, by: [4, 5], at: [44, 62], clock: [30, 45], fourth: [14, 24], tell: 'You need a touchdown, and this is the last down you get.' },
   { id: 'stand', name: 'GOAL LINE STAND', ball: 0, by: [4, 5], at: [84, 91], clock: [28, 40], tell: 'A field goal does them no good. Keep them out.' },
   { id: 'hold', name: 'HOLD ON', ball: 0, by: [4, 5], at: [34, 48], clock: [45, 60], tell: 'They need a touchdown. Do not give it to them.' },
 ];

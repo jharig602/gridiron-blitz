@@ -15,7 +15,7 @@ export const TROPHIES = [
   { id: 'rout', name: 'MERCY RULE', blurb: 'Win by 35', test: (f) => f.won && f.us - f.them >= 35 },
   { id: 'fifty5', name: 'BASKETBALL SCORE', blurb: 'Score 50 in a game', test: (f) => f.us >= 50 },
   { id: 'comeback', name: 'NEVER IN DOUBT', blurb: 'Win after trailing by 14', test: (f) => f.won && f.trailed >= 14 },
-  { id: 'walkoff', name: 'CARDIAC KIDS', blurb: 'Take the lead for good in the last 10 seconds', test: (f) => f.won && f.late },
+  { id: 'walkoff', name: 'CARDIAC KIDS', blurb: 'Win it in the last 10 seconds', test: (f) => f.won && f.late },
   { id: 'overtime', name: 'FREE FOOTBALL', blurb: 'Win in overtime', test: (f) => f.won && f.ot },
   { id: 'air', name: 'BOMBS AWAY', blurb: 'Throw for 400 yards in a game', test: (f) => f.team.py >= 400 },
   { id: 'fivetd', name: 'HAND FULL', blurb: 'Throw 5 touchdowns with one man', test: (f) => f.men.pt >= 5 },
@@ -34,10 +34,10 @@ export const TROPHIES = [
   { id: 'half', name: 'HALFWAY UP', blurb: 'Win 4 games in one gauntlet', test: (f) => f.rung >= 4 },
   { id: 'ghost', name: 'GHOST STORY', blurb: 'Beat a club that no longer exists', test: (f) => f.won && f.ghost },
   { id: 'legends', name: 'BETTER THAN ALL OF THEM', blurb: 'Beat the Legends', test: (f) => f.won && f.legends },
-  { id: 'unhurt', name: 'NOT A SCRATCH', blurb: 'Finish a gauntlet with all three lives', test: (f) => f.gauntletWon && f.lives >= 3 },
+  { id: 'unhurt', name: 'NOT A SCRATCH', blurb: 'Clear a gauntlet, all lives left', test: (f) => f.gauntletWon && f.lives >= 3 },
   { id: 'daily', name: 'THREE STARS', blurb: 'Win a daily drive on the first try', test: (f) => f.stars === 3 },
-  { id: 'daily3', name: 'THREE DAYS', blurb: 'Win the daily drive 3 days in a row', of: 3, at: (p, f) => f.days || 0 },
-  { id: 'daily7', name: 'ALL WEEK', blurb: 'Win the daily drive 7 days in a row', of: 7, at: (p, f) => f.days || 0 },
+  { id: 'daily3', name: 'THREE DAYS', blurb: 'Three daily drives in a row', of: 3, at: (p, f) => f.days || 0 },
+  { id: 'daily7', name: 'ALL WEEK', blurb: 'Seven daily drives in a row', of: 7, at: (p, f) => f.days || 0 },
 ];
 
 const BLANK = { games: 0, wins: 0, streak: 0, best: 0, points: 0, tds: 0, got: {} };

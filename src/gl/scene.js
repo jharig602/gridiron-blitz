@@ -222,9 +222,11 @@ export function createScene(quality) {
     const key = `${h}|${a}`;
     if (key === sideKey) return;
     sideKey = key;
+    // Who stands there is picked by number, and a club that folded has a negative one.
+    const [hn, an] = [Math.abs(h), Math.abs(a)];
     sidelines = { refs: [], bench: [] };
     for (let i = 0; i < 3; i++) {
-      sidelines.refs.push({ x: null, y: null, vx: 0, vy: 0, heading: 0, rig: createRig(i * 2.3 + 1), d: dressCivilian({ outfit: 'ref', skin: SKINS[(i * 2 + h) % 6], hair: HAIRS[i], cap: i ? '#15161a' : '#f1f1ee', pants: '#15161a', parts: ['cap'] }), slot: i });
+      sidelines.refs.push({ x: null, y: null, vx: 0, vy: 0, heading: 0, rig: createRig(i * 2.3 + 1), d: dressCivilian({ outfit: 'ref', skin: SKINS[(i * 2 + hn) % 6], hair: HAIRS[i], cap: i ? '#15161a' : '#f1f1ee', pants: '#15161a', parts: ['cap'] }), slot: i });
     }
     for (const side of [0, 1]) {
       const kit = kitFor(side, TEAMS[h], TEAMS[a]);
@@ -232,18 +234,18 @@ export function createScene(quality) {
       const x0 = side ? FIELD.WIDTH + 3.1 : -3.1;
       for (let i = 0; i < 15; i++) {
         const y = 29 + i * 3 + ((i * 7.3) % 1.4);
-        const seed = side * 31 + i * 1.91 + h;
+        const seed = side * 31 + i * 1.91 + hn;
         const coach = i === 7 || i === 3;
         const heading = side ? -Math.PI / 2 : Math.PI / 2;
         const roles = ['WR', 'DL', 'LB', 'G', 'CB', 'S', 'RB'];
-        const e = { role: roles[i % 7], num: 10 + ((i * 17 + side * 5 + h) % 89), name: { first: `s${side}`, last: `b${i}` }, color: kit.jersey, colorDark: kit.dark, colorAccent: kit.number, kit };
+        const e = { role: roles[i % 7], num: 10 + ((i * 17 + side * 5 + hn) % 89), name: { first: `s${side}`, last: `b${i}` }, color: kit.jersey, colorDark: kit.dark, colorAccent: kit.number, kit };
         const t = TEAMS[team];
         sidelines.bench.push({
           x: x0 + (side ? 1 : -1) * ((i * 0.37) % 1) * 0.9, y, side, heading: heading + Math.sin(seed) * 0.35, rig: createRig(seed), mesh: coach ? 'civ' : 'player',
           act: ['hips', 'folded', 'ready', 'hips', 'clap'][(i + side) % 5], every: i % 4,
           height: coach ? 1.98 : 1.95 + ((i * 0.13) % 0.2), girth: coach ? 1.02 : e.role === 'DL' || e.role === 'G' ? 1.24 : 1,
           d: coach
-            ? dressCivilian({ outfit: 'coach', main: lum(t.color) > 0.8 ? t.dark : t.color, second: t.accent, pants: '#2a2c31', skin: SKINS[(i + side * 3 + a) % 6], hair: HAIRS[(i + side) % 5], cap: t.dark, parts: i === 7 ? ['cap', 'headset'] : ['hair_short', 'headset'] })
+            ? dressCivilian({ outfit: 'coach', main: lum(t.color) > 0.8 ? t.dark : t.color, second: t.accent, pants: '#2a2c31', skin: SKINS[(i + side * 3 + an) % 6], hair: HAIRS[(i + side) % 5], cap: t.dark, parts: i === 7 ? ['cap', 'headset'] : ['hair_short', 'headset'] })
             : dressPlayer(e, team),
         });
       }

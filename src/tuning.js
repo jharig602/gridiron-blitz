@@ -1404,10 +1404,10 @@ export const GAUNTLET = {
   LIVES: 3,
   QUARTER: 60,
   LEVELS: ['rookie', 'rookie', 'normal', 'normal', 'veteran', 'veteran', 'blitz', 'blitz'],
-  EDGES: [0, 0, 1, 1, 2, 2, 3, 4],     // levels of perk the other side has
+  EDGES: [0, 0, 1, 1, 1, 2, 2, 2],     // levels of perk the other side has
   GHOSTS: [3, 6],          // the rungs where a club that no longer exists turns up
-  GHOST_RATING: 84,
-  LEGENDS_RATING: 93,
+  GHOST_RATING: 79,
+  LEGENDS_RATING: 90,
   HEATS: 5,                // times round it gets harder
   HEAT_EDGE: 1,            // more levels for them each time
   CHOICES: 3,
@@ -1417,7 +1417,7 @@ export const GAUNTLET = {
 export const LOCKIN = { STRIP: 2.4, VOICE_AT: 0.22, LEAST: 1.3, MOST: 4.4, MOST_BOTH: 6.2, GRACE: 0.3 };
 
 /** The daily drive. */
-export const DAILY = { TRIES: 3, HOLD: 1.6 };
+export const DAILY = { TRIES: 3, HOLD: 1.4, MOST: 6 };   // how long the verdict must be looked at, and may be
 
 export const PLAYBOOK = {
   RUNS_PER_TEAM: 9,
