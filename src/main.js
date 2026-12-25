@@ -39,7 +39,7 @@ import {
 import {
   createGame, newDrive, spotBall, turnover, scoreTouchdown, scoreSafety,
   tickClock, tickPlayClock, toGo, applyBoundary, quarterExpiring, toHash, chargeRunoff,
-  startOvertime, overtimeOver, overtimeMove, nextScoreWins,
+  startOvertime, overtimeOver, overtimeMove, nextScoreWins, clockMatters,
 } from './game/playstate.js';
 import { makeBrain, driveOffense, assignRoutes, assignBlocks } from './game/offense.js';
 import { makeDefBrain, driveDefense, assignDefense, assignZones } from './game/defense.js';
@@ -1693,7 +1693,8 @@ function cpuPlay() {
   // hands the ball back with a lead it could have knelt away is worse than one that never had
   // the option. Both are last-minute only, and neither ever gets called on fourth down.
   const lead = g.score[g.possession] - g.score[1 - g.possession];
-  if (g.down < RULES.DOWNS && !g.clockStopped) {
+  // The player's ★ comes from here as well, so it must not tell him to spike it at the end of the first.
+  if (g.down < RULES.DOWNS && !g.clockStopped && clockMatters(g)) {
     if (lead > 0 && g.clock <= RULES.CPU_KNEEL_CLOCK) {
       const k = byId('kneel');
       if (k) return k;
@@ -1838,7 +1839,7 @@ function update(dt) {
     case 'score':
       updateLive(dt, true);
       // A touchdown goes to the extra point; a safety just kicks off.
-      if (g.phaseT > 1.8) {
+      if (g.phaseT > RULES.SCORE_TIME) {
         // In overtime a touchdown can be the whole game, and then nobody lines up for the extra point.
         const ahead = g.score[g.possession] > g.score[1 - g.possession];
         if (g.lastResult === 'touchdown' && ahead && overtimeSettled(1 - g.possession)) break;
@@ -1894,8 +1895,10 @@ function update(dt) {
 function updateTouchLayout(g) {
   // Nothing to press while the kicker is running up.
   if (g.phase === 'playcall' || g.phase === 'kickoff') setTouchLayout('none');
-  else if (g.phase === 'pat' || g.phase === 'halftime' || g.phase === 'overtime') setTouchLayout('presnap');
-  else if (g.phase === 'presnap') setTouchLayout('presnap');
+  else if (g.phase === 'halftime' || g.phase === 'overtime') setTouchLayout('presnap');
+  // A SNAP button is for whoever has the ball to snap.
+  else if (g.phase === 'pat') setTouchLayout(state.pat?.human ? 'presnap' : 'none');
+  else if (g.phase === 'presnap') setTouchLayout(state.seats[0].team === g.possession ? 'presnap' : 'none');
   else if (state.throwMode) setTouchLayout('throw');
   else if (state.pitchLive) setTouchLayout('pitch');
   else if (state.onDefense) setTouchLayout('defense');
@@ -2036,18 +2039,17 @@ function confirmPlay() {
  */
 function updatePresnap(dt) {
   const g = state.game;
-  // Either seat can call for the ball, but the offense's snap is the one that means it.
-  const off = seatOfTeam(g.possession);
-  const p = pad(off ? off.slot : 0);
+  // Only the side with the ball can call for it. When that is the computer nobody's button does: this used
+  // to fall back to player one, who could snap the other team's ball from across the line.
+  const callers = activeSeats().filter((s) => s.team === g.possession).map((s) => pad(s.slot));
 
   const allSet = simulateBodies(dt, true);
   if (allSet) g.setT = (g.setT || 0) + dt;
   else g.setT = 0;
 
   const ready = g.setT >= PLAYAI.LINEUP_SET_BEAT || g.phaseT > PLAYAI.LINEUP_MAX;
-  if (p.startPressed || p.aPressed || ready) {
-    p.startPressed = false;
-    p.aPressed = false;
+  if (ready || callers.some((p) => p.startPressed || p.aPressed)) {
+    for (const p of callers) { p.startPressed = false; p.aPressed = false; }
     snap();
   }
 }

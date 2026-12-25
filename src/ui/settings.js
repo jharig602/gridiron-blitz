@@ -8,7 +8,7 @@ import {
   DIFFICULTIES, QUARTER_LENGTHS, MUTATORS, ASSIST, getSettings,
   cycleDifficulty, cycleQuarterLength, cycleAssist, toggleMutator, mutatorOn,
   announcersOn, toggleAnnouncers, catchUpOn, toggleCatchUp, INJURIES, cycleInjuries,
-  tipsOn, toggleTips, CREW_CHOICES, cycleCrew, LIGHTS, SKIES, cycleSky, CROWD_LEVELS, cycleCrowd, crowdVolume, cycleLights, naturalAvailable, naturalResting, toggleNatural,
+  tipsOn, toggleTips, CREW_CHOICES, cycleCrew, LIGHTS, SKIES, cycleSky, CROWD_LEVELS, cycleCrowd, crowdVolume, cycleLights, naturalAvailable, naturalResting, toggleNatural, voiceChoices, voiceAt, cycleVoice,
 } from '../game/settings.js';
 import { adultLevel, setAdultLevel, adultSetting, BAR_NIGHT } from '../commentary/generator.js';
 import { SALT_MAX, saltWord } from '../data/salt.js';
@@ -47,6 +47,12 @@ function rows() {
       value: naturalResting() ? 'RETRYING' : s.natural ? 'ON' : 'OFF', on: s.natural,
       blurb: 'Much more lifelike. Your browser sends each line to Microsoft to be spoken',
     }] : []),
+    // Nobody but the player can hear which of a machine's voices is the good one.
+    ...(voiceChoices().length > 1 ? [['pbp', 'PLAY-BY-PLAY VOICE'], ['color', 'PARTNER VOICE']].map(([seat, label]) => ({
+      kind: 'cycle', id: `voice-${seat}`, label,
+      value: voiceChoices()[voiceAt(seat)]?.name.toUpperCase().slice(0, 26) || 'AUTO',
+      blurb: `${voiceChoices().length} on this device. Each one says hello as you pick it`,
+    })) : []),
     {
       kind: 'slider', id: 'adult', label: 'ADULT COMMENTARY',
       value: adultSetting() ? String(adultLevel()) : 'OFF', at: adultLevel(), max: SALT_MAX,
@@ -188,6 +194,7 @@ function apply(row, dir) {
   else if (row.id === 'sky') cycleSky(dir);
   else if (row.id === 'crowd') { cycleCrowd(dir); setCrowdVolume(crowdVolume()); }
   else if (row.id === 'natural') toggleNatural();
+  else if (row.id.startsWith('voice-')) cycleVoice(row.id.slice(6), dir);
   else if (row.id === 'fullscreen') toggleFullscreen();
   else if (row.kind === 'toggle') toggleMutator(row.id);
 }
@@ -215,7 +222,7 @@ export function drawSettingsUI(ctx, ui, backdrop) {
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   }
 
-  boldText(ctx, 'SETTINGS', VIEW_W / 2, 64, 38, '#f5c518', 'center');
+  boldText(ctx, 'SETTINGS', VIEW_W / 2, 56, 38, '#f5c518', 'center');
 
   const list = rows();
   const zones = [];
@@ -224,8 +231,15 @@ export function drawSettingsUI(ctx, ui, backdrop) {
   const x0 = (VIEW_W - colW * 2 - 40) / 2;
   const split = list.findIndex((r) => r.label === 'THE GAME');
 
+  // However many rows this browser has, the longer column still ends above the line at the bottom.
+  const TOP = 78;
+  const fit = (from, to) => { const heads = list.slice(from, to).filter((r) => r.kind === 'head').length; return (VIEW_H - 60 - TOP - heads * 28) / (to - from - heads); };
+  const pitch = Math.min(ROW_H + GAP, fit(0, split), fit(split, list.length));
+  const rowH = pitch - GAP;
+  const up = (ROW_H - rowH) / 2;
+
   const drawColumn = (from, to, x) => {
-    let y = 100;
+    let y = TOP;
     for (let i = from; i < to; i++) {
       const r = list[i];
       if (r.kind === 'head') {
@@ -237,36 +251,36 @@ export function drawSettingsUI(ctx, ui, backdrop) {
       }
       const on = i === ui.index;
       ctx.fillStyle = on ? 'rgba(48,70,104,0.96)' : 'rgba(12,17,26,0.86)';
-      roundRect(ctx, x, y, colW, ROW_H, 8);
+      roundRect(ctx, x, y, colW, rowH, 8);
       ctx.fill();
       ctx.strokeStyle = on ? '#ffd23f' : 'rgba(140,170,215,0.22)';
       ctx.lineWidth = on ? 3 : 2;
-      roundRect(ctx, x, y, colW, ROW_H, 8);
+      roundRect(ctx, x, y, colW, rowH, 8);
       ctx.stroke();
 
-      boldText(ctx, r.label, x + 18, y + 19, 15, on ? '#fff' : '#dfe6f0');
+      boldText(ctx, r.label, x + 18, y + 19 - up, 15, on ? '#fff' : '#dfe6f0');
       ctx.font = '600 12px system-ui, sans-serif';
       ctx.fillStyle = 'rgba(170,188,212,0.7)';
       ctx.textAlign = 'left';
-      ctx.fillText(r.blurb || '', x + 18, y + 34);
+      ctx.fillText(r.blurb || '', x + 18, y + 34 - up);
 
       const valueColour = r.kind === 'toggle'
         ? (r.on ? '#8fd6a0' : 'rgba(150,168,195,0.6)')
         : r.kind === 'slider' && !r.at ? 'rgba(150,168,195,0.6)' : '#ffd23f';
-      boldText(ctx, r.value, x + colW - 18, y + 28, 19, valueColour, 'right');
+      boldText(ctx, r.value, x + colW - 18, y + 28 - up, 19, valueColour, 'right');
       // A cycle row says which way it moves; a toggle does not need telling.
       if (r.kind === 'cycle' && on) {
         const wide = ctx.measureText ? (ctx.font = '900 19px "Arial Black", Impact, sans-serif', ctx.measureText(r.value).width) : 90;
-        boldText(ctx, '‹', x + colW - 30 - wide, y + 28, 18, 'rgba(200,215,235,0.6)', 'center');
-        boldText(ctx, '›', x + colW - 6, y + 28, 18, 'rgba(200,215,235,0.6)', 'center');
+        boldText(ctx, '‹', x + colW - 30 - wide, y + 28 - up, 18, 'rgba(200,215,235,0.6)', 'center');
+        boldText(ctx, '›', x + colW - 6, y + 28 - up, 18, 'rgba(200,215,235,0.6)', 'center');
       }
       if (r.kind === 'slider') {
-        drawSlider(ctx, r, x + colW - 292, y + 10, zones);
-        y += ROW_H + GAP;
+        drawSlider(ctx, r, x + colW - 292, y + 10 - up, zones);
+        y += pitch;
         continue;
       }
-      zones.push({ id: `opt${i}`, x, y, w: colW, h: ROW_H });
-      y += ROW_H + GAP;
+      zones.push({ id: `opt${i}`, x, y, w: colW, h: rowH });
+      y += pitch;
     }
   };
 

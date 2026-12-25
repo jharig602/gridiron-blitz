@@ -175,6 +175,7 @@ export async function runAtmosphereTest() {
     const say = (name, lang, localService) => ({ name, lang, localService });
     let offered = [say('Microsoft David', 'en-US', true), say('Microsoft Andrew Online (Natural)', 'en-US', false)];
     const chairs = [];
+    const phones = { android: [], iphone: [] };
     const EDGE = ['Liam', 'Sonia', 'Ryan', 'Thomas', 'Ava Multilingual', 'Andrew Multilingual', 'Emma Multilingual', 'Brian Multilingual', 'Ava', 'Andrew', 'Emma', 'Brian', 'Jenny', 'Guy', 'Aria', 'Ana', 'Christopher', 'Eric', 'Michelle', 'Roger', 'Steffan'];
     const real = Object.getOwnPropertyDescriptor(window, 'speechSynthesis');
     Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: {
@@ -190,6 +191,18 @@ export async function runAtmosphereTest() {
       const was = onAir.crew.id;
       offered = EDGE.map((n) => say(`Microsoft ${n} Online (Natural)`, /Ryan|Sonia|Thomas/.test(n) ? 'en-GB' : /Liam/.test(n) ? 'en-CA' : 'en-US', false));
       for (const c of CREWS) { booth.seatCrew(c.id); chairs.push(booth.BOOTH.pbp.voice.name, booth.BOOTH.color.voice.name); }
+      // A phone. Android calls a voice by its country and writes the tag its own way; an iPhone throws in the joke ones.
+      booth.setNaturalVoices(false);
+      const pair = () => [booth.BOOTH.pbp.voice, booth.BOOTH.color.voice].map((v) => v.name);
+      offered = ['Australia,en_AU', 'India,en_IN', 'Nigeria,en_NG', 'United Kingdom,en_GB', 'United States,en_US'].map((x) => say(`English ${x.split(',')[0]}`, x.split(',')[1], true));
+      for (const c of CREWS) { booth.seatCrew(c.id); phones.android.push(pair()); }
+      offered = [say('Albert', 'en-US', true), say('Bad News', 'en-US', true), say('Bubbles', 'en-US', true), say('Rocko (English (US))', 'en-US', true), say('Samantha', 'en-US', true), say('Daniel', 'en-GB', true), say('Karen', 'en-AU', true), say('Aaron', 'en-US', true)];
+      for (const c of CREWS) { booth.seatCrew(c.id); phones.iphone.push(pair()); }
+      phones.list = booth.voiceChoices().map((v) => v.name);
+      booth.setVoiceChoice('color', booth.voiceChoices().find((v) => /karen/i.test(v.name)).key);
+      phones.asked = pair();
+      booth.setVoiceChoice('color', 'something this phone has not got');
+      phones.lost = pair();
       booth.seatCrew(was);
     } catch (e) { cold = e.message; } finally {
       delete window.speechSynthesis;
@@ -198,6 +211,10 @@ export async function runAtmosphereTest() {
     ok('the game starts when the voices are ready first', cold === 'started' && !!window.speechSynthesis?.getVoices, cold);
 
     ok('ten announcers, ten different voices', chairs.length === CREWS.length * 2 && new Set(chairs).size === chairs.length, chairs.join(', '));
+
+    ok('an Android phone gives every crew two voices, an American first unless he is not', phones.android.every(([a, b], i) => a !== b && (CREWS[i].pbp.accent ? /Kingdom/ : /States/).test(a) && !/India|Nigeria/.test(b)), phones.android.map((x) => x.join('+')).join(', '));
+    ok('an iPhone never puts a novelty in the chair', phones.iphone.flat().every((n) => /Samantha|Daniel|Karen|Aaron/.test(n)) && phones.iphone.every(([a, b]) => a !== b) && phones.list.length === 5, phones.iphone.map((x) => x.join('+')).join(', '));
+    ok('a voice you choose is the one you get, and one you have not got is no trouble', phones.asked?.[1] === 'Karen' && phones.asked[0] !== 'Karen' && !!phones.lost?.[1], `${phones.asked} / ${phones.lost}`);
 
     // --- voices from a server that are slow now and then ----------------------------------------------
     const trust = createTrust();

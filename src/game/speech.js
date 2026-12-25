@@ -91,6 +91,7 @@ export function delivery(text, seat, energy, i, n, wobble = 0) {
   if (text.length < 16 && !shout) rate *= 0.93;
   rate *= 1 + wobble * 0.045 * wander;
   pitch *= 1 + wobble * 0.035 * wander;
+  if (seat.soft) { rate = seat.rate + (rate - seat.rate) * 0.55; pitch = seat.pitch + (pitch - seat.pitch) * 0.5; }
   return { rate: clamp(rate, 0.6, 1.7), pitch: clamp(pitch, 0.6, 1.5), volume: clamp((seat.volume ?? 1) * (0.86 + energy * 0.14 + (shout ? 0.05 : 0)), 0, 1) };
 }
 
@@ -124,6 +125,12 @@ export function createTrust() {
     reset() { misses = 0; until = 0; },
   };
 }
+
+/**
+ * A phone. Its engine takes a moment to start on every piece it is given, and one voice does everybody, so a
+ * line goes over whole, and is bent less (`seat.soft`). It also loses a line spoken straight after a cancel.
+ */
+export const PHONE = typeof navigator !== 'undefined' && /android|iphone|ipad|ipod/i.test(navigator.userAgent || '');
 
 /** Is somebody's voice actually coming out of the speakers? */
 export const isSpeaking = () => live.on;
@@ -163,10 +170,11 @@ export function perform(line, seat, energy, onDone, onStall, onHeard) {
   try {
     // Reactive, not a queue: cut off whatever was being said, or thirty seconds of calls back up
     // about plays that are long over.
+    const busy = synth.speaking || synth.pending;
     synth.cancel();
     // A voice from a server phrases a whole line by itself, and every extra piece is another wait.
     const whole = speakable(line);
-    const parts = seat.voice?.localService === false ? [whole] : breaths(whole);
+    const parts = PHONE || seat.voice?.localService === false ? [whole] : breaths(whole);
     // Browsers lose a line half way through if nothing is holding on to it.
     live.keep = [];
     let left = parts.length;
@@ -194,7 +202,8 @@ export function perform(line, seat, energy, onDone, onStall, onHeard) {
       const u = new SpeechSynthesisUtterance(text);
       const d = delivery(text, seat, energy, i, parts.length, Math.random() * 2 - 1);
       if (seat.voice) u.voice = seat.voice;
-      u.lang = seat.voice?.lang || 'en-US';
+      // Android writes en_US, and then does not know its own tag.
+      u.lang = (seat.voice?.lang || 'en-US').replace('_', '-');
       u.rate = d.rate;
       u.pitch = d.pitch;
       u.volume = d.volume;
@@ -207,8 +216,10 @@ export function perform(line, seat, energy, onDone, onStall, onHeard) {
         if (seat.voice?.localService === false && !started) stalled(); else done();
       };
       live.keep.push(u);
-      synth.speak(u);
     });
+    const mine = live.keep;
+    const go = () => { if (gen === live.gen) for (const u of mine) synth.speak(u); };
+    if (PHONE && busy) setTimeout(go, 80); else go();
     Object.assign(live, { on: true, began: performance.now(), word: performance.now(), words: 0, ticks: 0, limit: 2.5 + line.length * 0.105 });
     return true;
   } catch {

@@ -1,5 +1,5 @@
 import { RULES, HIT } from '../tuning.js';
-import { setAnnouncer, isAnnouncerOn, setNaturalVoices, naturalAvailable, naturalResting } from './announcer.js';
+import { setAnnouncer, isAnnouncerOn, setNaturalVoices, naturalAvailable, naturalResting, voiceChoices, setVoiceChoice, sampleVoice } from './announcer.js';
 import { CREWS } from '../data/crews.js';
 
 /**
@@ -109,6 +109,9 @@ const DEFAULTS = {
   crowd: 'full',
   // Off until the player says so: these voices are spoken by a server. See announcer.js.
   natural: false,
+  // One of this machine's voices for each chair, or null for whichever suits.
+  voicePbp: null,
+  voiceColor: null,
   tips: true,
   quarterLength: RULES.QUARTER_SECONDS,
   mutators: {},
@@ -144,6 +147,8 @@ export function loadSettings() {
       if (SKIES.some((x) => x.id === s.sky)) next.sky = s.sky;
       if (CROWD_LEVELS.some((x) => x.id === s.crowd)) next.crowd = s.crowd;
       if (typeof s.natural === 'boolean') next.natural = s.natural;
+      if (typeof s.voicePbp === 'string') next.voicePbp = s.voicePbp;
+      if (typeof s.voiceColor === 'string') next.voiceColor = s.voiceColor;
       if (typeof s.tips === 'boolean') next.tips = s.tips;
       if (QUARTER_LENGTHS.includes(s.quarterLength)) next.quarterLength = s.quarterLength;
       if (s.mutators && typeof s.mutators === 'object') {
@@ -154,6 +159,8 @@ export function loadSettings() {
     /* private mode, or a torn record. The defaults are a perfectly good game. */
   }
   settings = next;
+  setVoiceChoice('pbp', settings.voicePbp);
+  setVoiceChoice('color', settings.voiceColor);
   setNaturalVoices(settings.natural);
   return settings;
 }
@@ -209,6 +216,20 @@ export function toggleNatural() {
   persist();
   setNaturalVoices(settings.natural);
   return settings.natural;
+}
+
+const VOICE_KEY = { pbp: 'voicePbp', color: 'voiceColor' };
+export { voiceChoices };
+/** Which of `voiceChoices()` a chair is set to, or -1 for AUTO. A voice this machine has not got is AUTO. */
+export const voiceAt = (seat) => voiceChoices().findIndex((v) => v.key === settings[VOICE_KEY[seat]]);
+export function cycleVoice(seat, dir = 1) {
+  const list = voiceChoices();
+  const n = list.length + 1;
+  const i = (voiceAt(seat) + 1 + dir + n) % n;
+  settings[VOICE_KEY[seat]] = i ? list[i - 1].key : null;
+  persist();
+  setVoiceChoice(seat, settings[VOICE_KEY[seat]]);
+  sampleVoice(seat);
 }
 
 /** Run something with injuries at their normal rate, whatever the player has chosen. For the suites. */

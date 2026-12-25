@@ -304,7 +304,7 @@ export const LATE = {
   CHANCE: 0.17,           // a tackle that draws a CPU cheap shot
   RANGE: 11,              // how far away the man with bad intentions can start
   WINDOW: 1.5,            // seconds after the whistle anybody can still be hit
-  EXTRA: 0.85,            // dead-ball time added when somebody is on his way in
+  EXTRA: 0.4,             // dead-ball time added when somebody is on his way in
   AFTER: 0.7,             // and how long we stay to look at it once it lands
   SPEED: 9,               // a hit needs a run-up; brushing past a man on the floor is not one
   REACH: 0.35,            // added to body contact — he is lying down, so there is more of him
@@ -512,7 +512,9 @@ export const RULES = {
   CPU_KNEEL_CLOCK: 22,
   CPU_SPIKE_CLOCK: 12,
   CALL_ARM: 0.22,         // seconds the play grid ignores buttons as it opens
-  DEAD_BALL_TIME: 1.0,    // how long the whistle lingers — Blitz is fast in, fast out
+  DEAD_BALL_TIME: 1.7,    // how long the whistle lingers: long enough to see what happened and who is lying down
+  DEAD_CLOCK: 1.0,        // and how much of that the game clock runs for
+  SCORE_TIME: 2.6,        // and after a score, before the extra point
   LATE_HIT_WINDOW: 0.9,   // hits stay legal this long after the whistle
 };
 

@@ -21,7 +21,7 @@ import { COMMENTARY } from '../tuning.js';
 import { CALLS, FLOW } from '../data/calls.js';
 import { onAir, crewById } from '../data/crews.js';
 import { choose, commit, fillSlots, markSaid, lastSaidAt, resetPhrases } from '../data/phrasebook.js';
-import { natural, perform, hush, holdFor, isSpeaking, createTrust } from './speech.js';
+import { natural, perform, hush, holdFor, isSpeaking, createTrust, PHONE } from './speech.js';
 
 const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
 
@@ -29,7 +29,13 @@ const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
 export const BOOTH = { pbp: { id: 'pbp', volume: 1 }, color: { id: 'color', volume: 1 } };
 
 /** Names that read as female on the common engines. */
-const FEMININE = /zira|hazel|susan|catherine|samantha|victoria|karen|moira|tessa|aria|jenny|michelle|ava|emma|sonia|libby|natasha|clara|emily|molly|female/i;
+const FEMININE = /zira|hazel|susan|catherine|samantha|victoria|karen|moira|tessa|aria|jenny|michelle|\bava\b|emma|sonia|libby|natasha|clara|emily|molly|martha|nicky|allison|\bzoe\b|serena|\bkate\b|fiona|veena|joelle|noelle|female/i;
+const MASCULINE = /david|\bmark\b|george|daniel|\balex\b|aaron|arthur|gordon|oliver|james|richard|\bpaul\b|rishi|\btom\b|\bguy\b|\bevan\b|nathan|\blee\b|\bmale\b/i;
+/** An iPhone hands these over with the rest: singing bells, robots and a man made of bubbles. */
+const NOVELTY = /\b(albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|deranged|hysterical|junior|ralph|kathy|fred|princess)\b/i;
+/** And these are real, but thirty years old. */
+const STIFF = /\b(eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley)\b|espeak/i;
+const REGION = { us: 20, ca: 15, gb: 13, au: 12, ie: 11, nz: 10, za: 6 };
 
 /** Put a crew on the air. Safe to call mid-game: the next line is theirs. */
 export function seatCrew(id) {
@@ -218,7 +224,42 @@ function onStall(seat, line) {
 function localVoices() {
   const all = synth ? synth.getVoices().filter((v) => v.localService !== false) : [];
   const en = all.filter((v) => /^en(-|_|$)/i.test(v.lang));
-  return en.length ? en : all;
+  const real = en.filter((v) => !NOVELTY.test(v.name));
+  return real.length ? real : en.length ? en : all;
+}
+/** A voice's language the way everybody but Android writes it. */
+const langOf = (v) => (v.lang || '').replace('_', '-');
+
+/** How well one of the machine's own voices suits a chair. A phone names its voices after places, so most say nothing. */
+function suits(v, seat) {
+  const sex = FEMININE.test(v.name) ? 'f' : MASCULINE.test(v.name) ? 'm' : '';
+  const region = REGION[langOf(v).slice(3, 5).toLowerCase()] ?? 1;
+  return (sex ? ((sex === 'f') === !!seat.woman ? 40 : -20) : 0)
+    + (seat.accent ? (seat.accent.test(langOf(v)) ? 45 : region / 2) : region)
+    + (seat.match.test(v.name) ? 15 : 0) + (/enhanced|premium|siri|neural/i.test(v.name) ? 25 : 0) - (STIFF.test(v.name) ? 60 : 0);
+}
+
+/** THE PLAYER'S OWN CHOICE, for either chair. Null leaves it to `suits`. Only ever the machine's own voices. */
+const chosen = { pbp: null, color: null };
+const keyOf = (v) => `${v.voiceURI || v.name}|${v.lang}`;
+export function voiceChoices() {
+  if (natural_ && naturalAvailable()) return [];
+  const list = localVoices();
+  return list.map((v) => {
+    const place = langOf(v).slice(3);
+    const name = v.name.replace(/^Microsoft /, '').replace(/ - English.*$/, '');
+    const twins = list.filter((o) => o.name === v.name);
+    return { key: keyOf(v), name: `${name}${twins.length > 1 ? ` ${twins.indexOf(v) + 1}` : ''}${place && !/english/i.test(name) ? ` (${place})` : ''}` };
+  });
+}
+export function setVoiceChoice(id, key) {
+  chosen[id] = key || null;
+  pickVoices();
+}
+/** A few words, so somebody choosing can hear what they are choosing. */
+export function sampleVoice(id) {
+  const seat = BOOTH[id];
+  if (synth && seat.voice) perform(id === 'pbp' ? `${seat.call} here. Third and long, and here comes the blitz!` : `This is ${seat.call}. I have seen better tackling at a wedding.`, seat, 0.5, null);
 }
 
 /**
@@ -235,12 +276,16 @@ function pickVoices() {
   const people = natural_ && !rested ? synth.getVoices().filter(isNatural) : [];
   if (!local.length && !people.length) return;
 
-  const taken = [];
+  // Somebody the player has chosen is spoken for before anybody else sits down.
+  const asked = {};
+  if (!people.length) for (const id of ['pbp', 'color']) asked[id] = chosen[id] && local.find((v) => keyOf(v) === chosen[id]);
+  const taken = [asked.pbp, asked.color].filter(Boolean);
   for (const id of ['pbp', 'color']) {
     const seat = BOOTH[id];
     const base = onAir.crew[id];
     seat.rate = base.rate;
     seat.pitch = base.pitch;
+    seat.soft = false;
     const free = (list) => list.filter((v) => !taken.includes(v));
     const kin = (v) => FEMININE.test(v.name) === !!seat.woman;
     // Everybody has a voice of their own, or two crews with the same tastes are the same two men.
@@ -248,23 +293,24 @@ function pickVoices() {
       || free(people).find((v) => seat.accent?.test(v.lang) && seat.natural.test(v.name))
       || free(people).find((v) => /en-us/i.test(v.lang) && seat.natural.test(v.name))
       || free(people).find((v) => /en-(us|gb|au|ca)/i.test(v.lang) && kin(v));
-    const voice = best
-      || (seat.accent && free(local).find((v) => seat.accent.test(v.lang) && kin(v)))
-      || free(local).find((v) => seat.match.test(v.name) && kin(v))
-      || free(local).find(kin) || free(local)[0] || local[0] || people[0];
+    const voice = best || asked[id] || free(local).sort((a, b) => suits(b, seat) - suits(a, seat))[0] || local[0] || people[0];
     seat.voice = voice;
     // A voice that already sounds like a person is only spoiled by bending it.
     if (best) seat.pitch = 1 + (base.pitch - 1) * 0.45;
-    // A deep part in a woman's voice sounds mangled, not deep.
-    else if (!seat.woman && FEMININE.test(voice.name)) seat.pitch = Math.max(base.pitch, 0.9);
+    else {
+      // A deep part in a woman's voice sounds mangled, not deep.
+      if (!seat.woman && FEMININE.test(voice.name)) seat.pitch = Math.max(base.pitch, 0.9);
+      // The voice in a phone is a good one played fast and pushed about, and that is what made it a robot.
+      if (PHONE) { seat.soft = true; seat.rate = 1 + (base.rate - 1) * 0.6; seat.pitch = 1 + (seat.pitch - 1) * 0.6; }
+    }
     taken.push(voice);
   }
   BOOTH.color.solo = BOOTH.color.voice === BOOTH.pbp.voice;
   if (BOOTH.color.solo) {
     // Only one voice on the machine. Lean on pitch and pace so it is still clearly two people.
-    BOOTH.color.pitch = 0.62;
+    BOOTH.color.pitch = PHONE ? 0.82 : 0.62;
     BOOTH.color.rate = 0.92;
-    BOOTH.pbp.pitch = 1.16;
+    BOOTH.pbp.pitch = PHONE ? 1.06 : 1.16;
   }
   ready = true;
 }

@@ -1,4 +1,4 @@
-import { createGame, startOvertime, overtimeOver, overtimeMove, nextScoreWins, applyBoundary, tickClock, chargeRunoff, clockLabel, overtimeLabel } from './playstate.js';
+import { createGame, startOvertime, overtimeOver, overtimeMove, nextScoreWins, applyBoundary, tickClock, chargeRunoff, clockLabel, overtimeLabel, clockMatters } from './playstate.js';
 
 /**
  * `DBG.overtimeTest()` — who wins, and when. Each case is written as a run of possessions.
@@ -34,6 +34,9 @@ export function runOvertimeTest() {
   const d = (p) => ['drive', p];
   const lose = ['lose'];
 
+  const at = (quarter) => clockMatters({ quarter, ot: null });
+  ok('the clock only matters before the half and at the end', !at(1) && at(2) && !at(3) && at(4));
+  ok('and never in overtime', !clockMatters(play().g));
   ok('scoring first does not end it', !play(d(7)).over);
   ok('not even on a field goal', !play(d(3)).over);
   ok('the other side can answer', !play(d(7), d(7)).over);

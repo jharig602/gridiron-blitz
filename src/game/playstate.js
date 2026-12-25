@@ -175,7 +175,8 @@ export function tickClock(g, dt) {
   if (g.phase === 'final' || g.ot) return null;
   if (g.phase !== 'live' && g.phase !== 'dead') return null;
   // The whistle has blown and the clock is stopped: the dead-ball beat costs nothing.
-  if (g.phase === 'dead' && g.clockStopped) return null;
+  // Nor does the rest of it once the ball is down: looking at a play longer must not make the game shorter.
+  if (g.phase === 'dead' && (g.clockStopped || g.phaseT > RULES.DEAD_CLOCK)) return null;
 
   g.clock -= dt * RULES.CLOCK_SCALE;
   if (g.clock > 0) return null;
@@ -207,6 +208,12 @@ export function chargeRunoff(g) {
   g.pendingBoundary = g.quarter >= RULES.QUARTERS ? 'final' : g.quarter === 2 ? 'half' : 'quarter';
   return true;
 }
+
+/**
+ * Is 0:00 the end of something? After the first and third the teams change ends and the same drive goes on, so
+ * there is nothing to hurry for and nothing to run out. Overtime has no clock at all.
+ */
+export const clockMatters = (g) => !g.ot && (g.quarter === 2 || g.quarter >= RULES.QUARTERS);
 
 /**
  * Run a deferred quarter boundary. Called from the dead-ball path once a play that ran past
