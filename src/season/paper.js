@@ -16,6 +16,11 @@ const nick = (i) => TEAMS[i].name;
 const surname = (full) => full.split(' ').slice(-1)[0];
 const fill = (s, f) => s.replace(/\{(\w+)\}/g, (m, k) => f[k] ?? m);
 
+/** "0 TACKLES, 1 INT" the way a newspaper would put it: nobody prints what a man did not do. */
+const spell = (line) => line.split(', ').filter((s) => !s.startsWith('0 ')).join(', ').toLowerCase()
+  .replace(/\b1 (tackle|sack|catch(?=es))(s|es)\b/g, '1 $1')
+  .replace(/\b(td|int|yds)\b/g, (m) => ({ td: 'TD', int: 'INT', yds: 'yards' })[m]);
+
 /** The games the paper is about: last week, or the last round that finished. */
 function edition(league) {
   const past = league.playoffs?.past;
@@ -53,7 +58,7 @@ export function frontPage(league, team) {
   const us = { ...(f || {}), T: nick(team), O: f ? nick(f.w === team ? f.l : f.w) : '', n: Math.abs(run), C: TEAMS[team].city };
   const [head, deck] = one(HEADS[kind]);
   // A playoff round leaves no box score, so there is nobody to name.
-  const hero = star && !league.playoffs?.past && star.v >= 1.5 ? fill(one(f.w === team ? NOTES.hero : NOTES.lonely), { who: star.n, last: surname(star.n), line: star.line.toLowerCase().replace(/\b(td|int|yds)\b/g, (m) => ({ td: 'TD', int: 'INT', yds: 'yards' })[m]) }) : '';
+  const hero = star && !league.playoffs?.past && star.v >= 1.5 ? fill(one(f.w === team ? NOTES.hero : NOTES.lonely), { who: star.n, last: surname(star.n), line: spell(star.line) }) : '';
 
   // --- the rest of the league: whatever was least likely -----------------------------------------------------
   const out = [];
@@ -78,7 +83,7 @@ export function frontPage(league, team) {
       add(Math.abs(s) / 2.6, s > 0 ? 'hot' : 'cold', { T: nick(t), n: Math.abs(s), w: t });
     });
     const best = Object.entries(league.stars || {}).filter(([t, x]) => x && Number(t) !== team).sort((a, b) => b[1].v - a[1].v)[0];
-    if (best) add(2.6, 'monster', { who: best[1].n, last: surname(best[1].n), T: nick(best[0]), line: best[1].line.toLowerCase().replace(/\b(td|int|yds)\b/g, (m) => ({ td: 'TD', int: 'INT', yds: 'yards' })[m]), w: Number(best[0]) });
+    if (best) add(2.6, 'monster', { who: best[1].n, last: surname(best[1].n), T: nick(best[0]), line: spell(best[1].line), w: Number(best[0]) });
     const table = divisionTable(league, team);
     if (league.week > 3 && table[0].idx === team) add(1.9, 'onTop', { T: nick(team), D: divisionName(TEAMS[team]), O: nick(table[1].idx) });
     const near = one(inReach(league, team, 1.3).slice(0, 4));
