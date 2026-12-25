@@ -1,4 +1,4 @@
-import { VIEW_W, VIEW_H, FIELD, HIT, BALL, RULES, PLAYAI, SIM, MOVE, FIRE, CELEB, SQUAD, SEASON, KICK, SPRITE, COMMENTARY, CATCHUP, LATE, MOVES } from './tuning.js';
+import { VIEW_W, VIEW_H, FIELD, HIT, BALL, RULES, PLAYAI, SIM, MOVE, FIRE, CELEB, SQUAD, SEASON, KICK, SPRITE, COMMENTARY, CATCHUP, LATE, MOVES, WEATHER } from './tuning.js';
 import { clamp } from './core/mathx.js';
 import { stream } from './core/rng.js';
 import { createLoop } from './core/loop.js';
@@ -23,6 +23,7 @@ import { createCrowd, react, stepCrowd } from './game/crowd.js';
 import { makePlayer, beginStep, syncDraw, resetPlayer, clearFire } from './game/entities.js';
 import { updatePlayer } from './game/physics.js';
 import { sky, setSky, stepSky, forecast, forecastFor, skyWords, windiness, LAST_WEEK, FAIR } from './game/weather.js';
+import { day, startDay, stepDay, slotFor, isDark, KICKOFFS } from './game/daylight.js';
 import { resolveContacts, resolveLateHits } from './game/hits.js';
 import { createCoach } from './game/coach.js';
 import { drawLens } from './gl/lens.js';
@@ -887,7 +888,7 @@ function startGame(mode = 'solo', side = 0) {
   startKickoff(1 - side);
   // The kickoff is lined up and waits behind this. `state.quick` is a test that has no time for it.
   state.opening = createOpening({
-    big: state.primetime?.title || null, sky: skyWords(sky), teams: state.teams, matchup: matchup.slice(),
+    big: state.primetime?.title || null, sky: `${KICKOFFS[day.slot]},  ${skyWords(sky)}`, teams: state.teams, matchup: matchup.slice(),
     sides: [0, 1].map((i) => {
       const r = season_ && (i ? season_.away : season_.home);
       // Somebody the player will actually see do something.
@@ -1493,7 +1494,7 @@ function runTape(dt) {
     if (g.phase !== 'live') return;
     rolling = true;
     state.tape.roll(state);
-    tapeMeta = { losY: g.isKickoff ? null : g.losY, possession: g.possession, quarter: g.quarter };
+    tapeMeta = { losY: g.isKickoff ? null : g.losY, possession: g.possession, quarter: g.quarter, mood: state.day?.at };
   }
   state.tape.sample(state, dt);
 }
@@ -1798,6 +1799,19 @@ function update(dt) {
   // Not during a freeze or a pause, but through everything else: it does not stop raining for halftime.
   for (const k of stepSky(dt, gameGone())) { audio.thunder(k); state.cam.addShake(k * 2.5); }
   if (state.opening) { updateOpening(dt); return; }
+  if (sky.news) {
+    // It turns every minute or two. The first time and the big changes are news, the rest is weather.
+    const big = ['fogIn', 'fogOut', 'pilingUp', 'mudBath', 'whiteout'].includes(sky.news);
+    if (big || state.time - (state.newsAt ?? -999) > WEATHER.NEWS_GAP) { state.dayNews = sky.news; state.newsAt = state.time; }
+    sky.news = null;
+  }
+  const turn = stepDay(dt, gameGone());
+  if (turn) {
+    // Said at the next quiet moment, and only outdoors: it is news, not a play.
+    if (sky.kind !== 'dome') { state.dayNews = turn; state.newsAt = state.time; }
+    if (turn === 'lampsOn') audio.lampsOn();
+  }
+  onAir.night = isDark();
 
   const g = state.game;
   g.phaseT += dt;
@@ -4046,17 +4060,23 @@ function planBroadcast(ctx) {
   } else if (Math.random() < 0.2) big = 'GAME OF THE WEEK';
   const primetime = lights === 'primetime' || (lights === 'auto' && !!big);
   state.primetime = primetime ? { title: big || 'GAME OF THE WEEK' } : null;
-  state.venueMood = primetime || lights === 'night' ? 'night' : lights === 'day' ? 'day' : null;
+  state.venueMood = null;
+  const slot = primetime || lights === 'night' ? 'night' : lights === 'day' ? 'early' : lights === 'late' ? 'late' : slotFor(matchup[0] * 7 + matchup[1] * 3 + (ctx?.week || 0));
   const others = CREWS.filter((c) => !c.elite && c.id !== state.lastCrew);
   const id = crew !== 'auto' ? crew : primetime ? 'elite' : others[Math.floor(Math.random() * others.length)].id;
   state.lastCrew = id;
   seatCrew(id);
   // A career week has the weather the hub said it would. A quick game is some week or other.
   const home = TEAMS_ALL[matchup[0]].abbr;
-  state.sky = setSky(ctx ? forecastFor(home, ctx.skyWeek, ctx.year, forcedSky()) : forecast(home, Math.floor(Math.random() * (LAST_WEEK + 1)), Math.random, forcedSky()));
+  const week = ctx ? ctx.skyWeek : Math.floor(Math.random() * (LAST_WEEK + 1));
+  state.sky = setSky(ctx ? forecastFor(home, week, ctx.year, forcedSky()) : forecast(home, week, Math.random, forcedSky()));
+  state.day = startDay(slot, week / LAST_WEEK);
+  state.dayNews = null;
+  state.newsAt = -999;
+  onAir.day = day;
   onAir.sky = sky;
   audio.setWeather(sky.kind, sky.amount, sky.wind);
-  onAir.night = (state.venueMood || scene3d()?.mood?.(state) || 'day') === 'night';
+  onAir.night = isDark();
 }
 
 /**
@@ -4088,7 +4108,7 @@ function facts(who, o = {}) {
   tag('ahead', lead > 0); tag('behind', lead < 0); tag('tied', !lead);
   tag('early', g.quarter === 1 && (g.playsRun || 0) < 3); tag('late', g.quarter >= 4 && (g.ot || g.clock < 90));
   tag('newdrive', o.newdrive);
-  tag('rain', sky.kind === 'rain'); tag('snow', sky.kind === 'snow'); tag('fog', sky.kind === 'fog'); tag('indoors', sky.kind === 'dome');
+  tag('rain', sky.kind === 'rain'); tag('snow', sky.kind === 'snow'); tag('fog', sky.kind === 'fog' && sky.amount > 0.35); tag('indoors', sky.kind === 'dome');
   tag('loud', g.possession === 1 && state.crowd.level > 0.72); tag('hush', g.possession === 1 && state.crowd.morale < -0.35);
   const more = o.brief ? {} : closerLook(who, o, gain, tag);
   return {
@@ -4197,6 +4217,9 @@ function setTheScene() {
 /** While the plays are being picked. Nobody watches a football game in silence. */
 function chatter() {
   const g = state.game;
+  // Old news is no news: by then it may have turned round again.
+  if (state.dayNews && state.time - state.newsAt > 40) state.dayNews = null;
+  if (state.dayNews && boothQuiet(0.3)) { const k = state.dayNews; state.dayNews = null; if (call(k)) return; }
   if (!boothQuiet(COMMENTARY.CHAT_QUIET) || g.playsRun === undefined || state.time < (state.nextChat || 0)) return;
   if (resumeTalk()) { state.nextChat = state.time + COMMENTARY.CHAT_AGAIN; return; }
   state.nextChat = state.time + (Math.random() < COMMENTARY.CHAT_ODDS ? COMMENTARY.CHAT_AGAIN : 3);

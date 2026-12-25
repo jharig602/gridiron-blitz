@@ -82,7 +82,9 @@ function groundLine(ctx, cam, x0, x1, y, thick, color, alpha = 1) {
 export function drawFalling(ctx, sky, t) {
   if (sky.kind !== 'rain' && sky.kind !== 'snow') return;
   const wet = sky.kind === 'rain';
-  const n = Math.round((wet ? 260 : 220) * sky.amount);
+  const big = wet ? 1 : 0.6 + 1.1 * (sky.flake ?? 0.4);
+  const white = sky.white || 0;
+  const n = Math.round((wet ? 260 : 220) * sky.amount * (1 + 2 * white));
   ctx.save();
   ctx.strokeStyle = 'rgba(190,210,235,0.34)';
   ctx.fillStyle = 'rgba(255,255,255,0.85)';
@@ -92,9 +94,10 @@ export function drawFalling(ctx, sky, t) {
     const near = 0.5 + ((i * 0.618) % 1);
     const y = ((i * 97.3 + t * (wet ? 1250 : 95) * near) % (VIEW_H + 40)) - 20;
     const x = ((((i * 211.7 - t * (wet ? 160 : 24) + (wet ? 0 : Math.sin(t + i) * 14)) % VIEW_W) + VIEW_W) % VIEW_W);
-    if (wet) { ctx.moveTo(x, y); ctx.lineTo(x - 3 * near, y + 24 * near); } else ctx.rect(x, y, 2.6 * near, 2.6 * near);
+    if (wet) { ctx.moveTo(x, y); ctx.lineTo(x - 3 * near, y + 24 * near); } else ctx.rect(x, y, 2.6 * near * big * (1 + 4 * white), 2.6 * near * big);
   }
   if (wet) ctx.stroke(); else ctx.fill();
+  if (white) { ctx.fillStyle = `rgba(225,232,242,${0.34 * white})`; ctx.fillRect(0, 0, VIEW_W, VIEW_H); }
   ctx.restore();
 }
 

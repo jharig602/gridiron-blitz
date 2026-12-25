@@ -18,6 +18,12 @@ export const WEATHER_TALK = {
     ['c: A poncho is just a trash bag with confidence.', 'p: You are wearing one.', 'c: And I feel great<, damn it>.'],
     ['p: They say it might let up by the end of the game.', 'c: They said that about my first marriage.'],
   ],
+  drizzle: [
+    ['p: It has backed off to a drizzle.', 'c: This is the kind that gets down your neck.'],
+    ['c: Is it even raining?', 'p: Put your hand out.', 'c: I had a sandwich in it. Now I have a wet sandwich.'],
+    ['p: It is only spitting now, but that field is not going to dry out.', 'c: The sky quit. The mud did not.'],
+    ['c: I took my hood down, and the sky was WAITING for that.'],
+  ],
   storm: [
     ['p: Did you see that one light up the whole bowl?', 'c: I saw it with my eyes SHUT, {P}.'],
     ['c: That thunder just set off every car alarm in the lot.', 'p: One of those is yours.', 'c: One of those is a rental.'],
@@ -121,4 +127,78 @@ export const WEATHER_CALLS = {
     { when: 'rain', say: ['{D} slides in and takes {P} down at {SPOT}. That will need a wash.', '{P} goes down in a splash at {SPOT}.', '{D} and {P} go skidding to {SPOT}.'] },
     { when: 'snow', say: ['{P} goes down in a cloud of snow at {SPOT}.', '{D} plants {P} in the white stuff at {SPOT}.', '{P} leaves a dent in the snow at {SPOT}.'] },
   ] },
+};
+
+/** What gets said when the light changes, in a game that kicked off at 4:25. Once each, between plays. */
+export const DAY_CALLS = {
+  golden: { odds: 0.8, lines: [[
+    'The shadow of the roof is most of the way across the field now.', 'Half the crowd is in the sun, and the other half is hunting for a jacket.', 'Beautiful light out there now. Everything has gone gold.',
+    'The sun is getting (low|down there) behind the far corner.', 'You can see the shadows stretching out now. It is getting late in the day.', 'Look at that light on the upper deck.',
+  ]], answer: ['Somebody up there is getting a sunburn on one side.', 'I would not want to look for a (football|punt) in that.', 'This is when I look my best. Get a camera over here.', 'If you are facing that end, you are catching it with your eyes shut.', 'My mother would make us all stand there for a picture.'] },
+  sunset: { odds: 0.85, lines: [[
+    'And there goes the sun, down behind the stadium.', 'Would you look at that sky. Orange, pink, all of it.', 'The sun is down, and we have got plenty of football left.', 'What a sunset over this place. Take a second and look at that.', 'The last of the sun is slipping off the upper deck.',
+  ]], answer: ['It is like a painting. It is like a painting of a man getting tackled.', 'Twenty bucks says somebody is getting proposed to up there.', 'Pretty. Now somebody hit somebody.', 'You cannot get that from the couch. Well. You can. Stay there.', 'I am not crying. That is mustard.'],
+  saltyAnswer: ['Holy shit, that is pretty. Do not tell anybody I said that.', 'God damn, look at that sky. I almost missed a play.'] },
+  lampsOn: { odds: 0.8, lines: [[
+    'And here come the lights.', 'They have turned the lights on, bank by bank.', 'Lights are coming up all the way around the stadium. This is a night game now.', 'There go the lights. It feels like a different game all of a sudden.', 'The lamps are warming up. It has gone dark in a hurry.',
+  ]], answer: ['About time. I was calling this by smell.', 'That is somebody\'s whole electric bill.', 'Now it is football.', 'Everybody hits harder under the lights. That is science.', 'I felt that hum in my fillings.'],
+  saltyAnswer: ['Finally! I could not see a damn thing!', 'Lights on, baby! Now somebody get their ass knocked off!'] },
+};
+
+/** What gets said when the weather turns: `sky.news` in game/weather.js. Between plays, and only when it happens. */
+export const SKY_CALLS = {
+  fogIn: { odds: 0.95, lines: [[
+    'Look out past the open end. There is fog (rolling|creeping|coming) in.', 'Here comes the fog, folks, right over the (wall|back of the stands).', 'We had a clear look at everything a minute ago. Now there is fog moving in.',
+    'The skyline is starting to disappear. That is fog.', 'Something is rolling in off the parking lot, and it is not the tailgate smoke.', 'The far end of the field is getting (soft|hazy|hard to make out). We have fog.',
+  ]], answer: ['I do not like it. That is how pirates get you.', 'Nobody ordered that.', 'I left my car out there. I may never see it again.', 'Well, there goes the blimp shot.', 'If I hear a foghorn I am leaving.'],
+  saltyAnswer: ['Oh, hell no. I have seen this movie.', 'Great. Now I cannot see shit from TWO directions.'] },
+  fogBack: { odds: 0.75, lines: [[
+    'The fog is thickening up again.', 'And here comes another bank of it.', 'It is closing back in down there.', 'I had the far goalposts a minute ago. (Now they are gone|They have gone again).', 'That fog is sitting right back down on the field.',
+    'It has come in thicker this time.',
+  ]], answer: ['It went out for a smoke and came back.', 'I can see my hand. I would not swear to whose hand it is.', 'Somebody shut a window.', 'Just tell me when there is a touchdown.', 'I am calling the rest of this by ear.'],
+  saltyAnswer: ['Oh, come on. I had JUST found the damn field.', 'I have no idea what the hell is going on down there.'] },
+  fogThins: { odds: 0.75, lines: [[
+    'The fog is thinning out a little.', 'You can see the far end zone again.', 'It is lifting some. There are the (goalposts|people in the far seats).', 'That is better. We have got most of the field back.', 'A little breeze, and the fog is starting to break up.',
+    'It is opening up down there. (For now, anyway|Enjoy it while it lasts).',
+  ]], answer: ['Oh, look. There WAS a game going on.', 'There are more people here than I thought.', 'I liked it better when I could not see their faces.', 'I have been waving at a trash can for an hour.', 'So that is what the score is.'],
+  saltyAnswer: ['There it is! There is the damn field!', 'Well, shit, there are a lot of people in here.'] },
+  fogOut: { odds: 0.95, lines: [[
+    'And just like that, the fog has cleared (up|out).', 'The fog has burned off. You can see all the way out to the skyline.', 'We have come out of the fog. What a difference.', 'That fog has gone, and it is a whole new (view|ball game) from up here.', 'Clear as a bell out there now. The fog is gone.',
+    'The last of the fog is blowing out over the open end.',
+  ]], answer: ['Now they have no excuses. Neither do I.', 'So THAT is where we are.', 'I had my eyes closed. What did I miss?', 'Hello, city. You look terrible.', 'Somebody find my car.'],
+  saltyAnswer: ['Thank God. I have been making shit up for an hour.', 'I can see! I can see every dumb son of a bitch in here!'] },
+  downpour: { odds: 0.8, lines: [[
+    'And here it comes again, (harder|heavier) this time.', 'Oh, the sky has opened up now.', 'It is (hammering|pouring|bucketing) down out there.', 'The rain has really picked up.', 'Listen to that on the roof of the booth. That is a downpour.', 'You can see it coming across the field in sheets.',
+    'If you thought it was wet before, (look at this|here you go).',
+  ]], answer: ['Somebody up there pulled the plug.', 'I have taken showers with less water in them.', 'Build a boat. I mean it.', 'That is not rain. That is a car wash.', 'Every hot dog bun in this stadium is ruined.', 'Good. Wash the rust off them.'],
+  saltyAnswer: ['Holy shit, it is coming down sideways.', 'It is pissing down out there.'] },
+  slackens: { odds: 0.75, lines: [[
+    'The rain is letting up a little.', 'It has slowed down to a (drizzle|sprinkle).', 'We are getting a break in the rain here.', 'That has eased off. The field has not dried any, though.', 'It is not coming down like it was.', 'A few hoods are coming down around the stadium. The rain has backed off.',
+  ]], answer: ['It is reloading.', 'Do not put that umbrella away.', 'The sky is taking a time out.', 'The damage is done. Look at that grass. What grass?', 'My shoes are still squeaking.'],
+  saltyAnswer: ['About damn time.', 'It is just catching its breath, the bastard.'] },
+  squall: { odds: 0.8, lines: [[
+    'Here comes another burst of snow.', 'It is really snowing now.', 'The snow has picked up again. (Big|Fat|Heavy) flakes, too.', 'That is a proper squall blowing through.', 'It is coming down thick now. You can hardly see the numbers.', 'And the snow is coming down (harder|heavier) than it has all day.',
+  ]], answer: ['I am going to go lie down in it.', 'School is cancelled.', 'It is like living inside a pillow fight.', 'Somebody shake this thing again!', 'I want a sled and I want it now.'],
+  saltyAnswer: ['Holy shit, it is a snow globe!', 'My ass is frozen to this chair.'] },
+  snowEases: { odds: 0.7, lines: [[
+    'The snow is easing up a bit.', 'Just a few flakes now.', 'We have a break in the snow, and the crew is running for the shovels.', 'It has let up. What is on the ground is staying there, though.', 'The snow has slowed down for the moment.',
+  ]], answer: ['Boo. Bring it back.', 'Quick, somebody find the fifty.', 'That is just the sky getting its breath.', 'Good. I can feel one of my ears.', 'There is a man out there with a leaf blower. That is my hero.'],
+  saltyAnswer: ['Good. I cannot feel my damn face.', 'Shovel faster, you beautiful bastards!'] },
+  whiteout: { odds: 0.95, lines: [[
+    'Whiteout! We have a whiteout down there!', 'I have lost the far side of the field completely.', 'That is a total whiteout. You cannot see the (crowd|stands|scoreboard).', 'The wind has got hold of it now, and everything has gone white.', 'Folks at home, your set is fine. That is the snow.',
+    'Everything past the thirty has (vanished|just gone).',
+  ]], answer: ['Is anybody down there? Hello?', 'I am looking at a blank sheet of paper.', 'Throw a flare up!', 'I hope they are still playing. I would have no idea.', 'This is what the inside of a marshmallow looks like.', 'Tie a rope around the kicker.'],
+  saltyAnswer: ['I cannot see a goddamn thing!', 'What the hell happened to the football game?'] },
+  whiteOver: { odds: 0.8, lines: [[
+    'All right, we can see the field again.', 'That gust has blown itself out. There they are.', 'And the picture comes back. Everybody still there?', 'That one has blown through. More where it came from, I would think.', 'We have our football field back.',
+  ]], answer: ['Count them. Make sure we did not lose one.', 'I was just getting used to it.', 'Oh good. I still work here.', 'There is a guy facing the wrong way.', 'I thought I had died. It was very peaceful.'],
+  saltyAnswer: ['Jesus, there they are.', 'Well, damn. I had a nap going.'] },
+  pilingUp: { odds: 0.9, lines: [[
+    'The snow is starting to pile up on that field.', 'There is more white than green down there now.', 'It was a dusting at the kickoff. (Look at it now|It is not a dusting any more).', 'You can see every footprint out there. The snow is getting deep.', 'The grass has just about disappeared.',
+  ]], answer: ['There is a linebacker out there somewhere. We will find him in April.', 'You could lose a kicker in that.', 'You can see who has been running and who has been standing around.', 'I would pay for one snowball. One.', 'They are not lines any more. They are rumors.'],
+  saltyAnswer: ['That is up to their ass out there!', 'Nobody knows where the hell the goal line is.'] },
+  mudBath: { odds: 0.9, lines: [[
+    'That field is turning into a (swamp|mud pit|pig pen).', 'There is not much grass left in the middle of that field.', 'All this rain has chewed that field right up.', 'It is a mud bath down there now.', 'You cannot tell (the teams|their numbers) apart, they are so muddy.', 'Every step they take, that field gets a little worse.',
+  ]], answer: ['Now THAT is a football field.', 'Somebody is going to lose a shoe. Somebody is going to lose a leg.', 'You could plant corn in it.', 'The laundry crew just quit.', 'I would like to be buried in that. Not soon.', 'There are pigs that would turn that down.'],
+  saltyAnswer: ['Look at that slop! God damn, that is beautiful!', 'That is not a field. That is shit soup.'] },
 };

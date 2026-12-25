@@ -34,6 +34,17 @@ export const VIDEO = [-1, 1].map((s) => {
   return { s, z0: 19.4, z1: 28.3, strip: 1.7, a: [c[0] - Math.cos(a) * half, c[1] + Math.sin(a) * half], b: [c[0] + Math.cos(a) * half, c[1] - Math.sin(a) * half], back: [Math.sin(a), Math.cos(a)] };
 });
 
+/**
+ * THE OPEN END. A stadium without a roof has only `OPEN_ROWS` rows at the far end, so there is sky over
+ * the football on every play: the weather, the sunset and the city are up there. Under a roof the bowl
+ * goes all the way round. `GAP` is which points of the ring that is.
+ */
+const GAP = [18, 34];
+const OPEN_ROWS = 10;
+export const OPEN_END = { y: Y1 + OPEN_ROWS * S.LOWER_RUN, z: S.WALL_H + OPEN_ROWS * S.LOWER_RISE + 0.9 };
+/** The masts that stand behind it, and the two that carry the video boards. */
+const MASTS = [-15, 8, 45, 68].map((x, i) => ({ x, y: OPEN_END.y + 6, z: i % 3 ? 15.2 : 17.4 }));
+
 /** The ring `d` yards outside the field-level wall, as points with outward normals and arc length. */
 function ringAt(d, arcSteps = 9) {
   const r = CORNER + d;
@@ -58,6 +69,8 @@ function ringAt(d, arcSteps = 9) {
   straight(xl, Y0 - d, xr, Y0 - d, 0, -1, 6, true);
   arc(xr, yl, Math.PI * 1.5, true);
   add(X1 + d, yl, 1, 0, true);
+  // The far end, from halfway round one corner to halfway round the other. Outdoors it is open.
+  pts.forEach((p, i) => { p.gap = i >= GAP[0] && i <= GAP[1]; });
   let s = 0;
   pts.forEach((p, i) => { if (i) s += Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y); p.s = s; });
   return pts;
@@ -68,17 +81,18 @@ const at = (ring, s) => {
   while (i < ring.length - 1 && ring[i].s < s) i++;
   const a = ring[i - 1], b = ring[i];
   const k = (s - a.s) / Math.max(1e-6, b.s - a.s);
-  return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, nx: a.nx + (b.nx - a.nx) * k, ny: a.ny + (b.ny - a.ny) * k, near: a.near || b.near };
+  return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, nx: a.nx + (b.nx - a.nx) * k, ny: a.ny + (b.ny - a.ny) * k, near: a.near || b.near, gap: a.gap && b.gap };
 };
 
 /** Concrete and steel. `far` is everything but the end behind the camera; `near` is that end. */
-export function buildBowl() {
+export function buildBowl(open = false) {
   const far = new PropBuilder();
   const near = new PropBuilder();
-  const sweep = (d0, z0, d1, z1, col) => {
+  const sweep = (d0, z0, d1, z1, col, low = false) => {
     const a = ringAt(d0);
     const b = ringAt(d1);
     for (let i = 0; i + 1 < a.length; i++) {
+      if (open && !low && a[i].gap && a[i + 1].gap) continue;
       const o = a[i].near || a[i + 1].near ? near : far;
       o.quad([a[i].x, a[i].y, z0], [b[i].x, b[i].y, z1], [b[i + 1].x, b[i + 1].y, z1], [a[i + 1].x, a[i + 1].y, z0], col);
     }
@@ -88,8 +102,8 @@ export function buildBowl() {
   for (let r = 0; r < S.LOWER_ROWS; r++) {
     const d = r * S.LOWER_RUN;
     const z = S.WALL_H + r * S.LOWER_RISE;
-    sweep(d, z, d + S.LOWER_RUN, z, step);
-    sweep(d + S.LOWER_RUN, z, d + S.LOWER_RUN, z + S.LOWER_RISE, riser);
+    sweep(d, z, d + S.LOWER_RUN, z, step, r < OPEN_ROWS);
+    sweep(d + S.LOWER_RUN, z, d + S.LOWER_RUN, z + S.LOWER_RISE, riser, r < OPEN_ROWS - 1);
   }
   // Under the overhang: the concourse, dark, with the lit glass of the boxes above it.
   sweep(LOWER_DEPTH, LOWER_TOP, LOWER_DEPTH, UPPER_Z + 2, [0.05, 0.055, 0.07]);
@@ -103,6 +117,31 @@ export function buildBowl() {
     sweep(d + S.UPPER_RUN, z, d + S.UPPER_RUN, z + S.UPPER_RISE, riser);
   }
   const back = UPPER_AT + UPPER_DEPTH;
+  if (open) {
+    // Where the bowl stops: its cut ends, and the rail along the top of the low stand.
+    const wall = [0.19, 0.2, 0.225];
+    for (const i of GAP) {
+      const cut = (d0, d1, lo, hi0, hi1) => { const [p, q] = [ringAt(d0)[i], ringAt(d1)[i]]; far.quad([p.x, p.y, lo], [q.x, q.y, lo], [q.x, q.y, hi1], [p.x, p.y, hi0], wall); };
+      const zl = (r) => S.WALL_H + r * S.LOWER_RISE;
+      cut(OPEN_ROWS * S.LOWER_RUN, LOWER_DEPTH, 0, zl(OPEN_ROWS), LOWER_TOP);
+      cut(UPPER_AT, back, LOWER_TOP - 1, UPPER_Z, TOP_Z);
+      cut(back - 11, back, TOP_Z - 3, ROOF_Z, ROOF_Z + 1);
+      cut(LOWER_DEPTH, back, 0, LOWER_TOP, LOWER_TOP);
+    }
+    const r = ringAt(OPEN_ROWS * S.LOWER_RUN);
+    for (let i = GAP[0]; i < GAP[1]; i++) {
+      const [a, b] = [r[i], r[i + 1]];
+      far.quad([a.x, a.y, 0], [b.x, b.y, 0], [b.x, b.y, OPEN_END.z], [a.x, a.y, OPEN_END.z], [0.14, 0.15, 0.175]);
+    }
+    for (const m of MASTS) {
+      far.tube([[m.x, m.y, 0], [m.x, m.y, m.z + 3]], 0.26, [0.3, 0.31, 0.34], 8);
+      far.box([m.x - 2.7, m.y - 0.05, m.z - 0.3], [m.x + 2.7, m.y + 0.35, m.z + 3.1], [0.13, 0.135, 0.155]);
+    }
+    for (const v of VIDEO) for (const k of [0.12, 0.88]) {
+      const [x, y] = [lerp(v.a[0], v.b[0], k) + v.back[0] * 0.8, lerp(v.a[1], v.b[1], k) + v.back[1] * 0.8];
+      far.tube([[x, y, 0], [x, y, v.z0]], 0.34, [0.2, 0.21, 0.24], 8);
+    }
+  }
   sweep(back, TOP_Z, back, ROOF_Z, [0.07, 0.075, 0.09]);
   sweep(back, ROOF_Z, back - 11, ROOF_Z - 1.2, [0.09, 0.095, 0.115]);
   sweep(back - 11, ROOF_Z - 1.2, back - 11, ROOF_Z - 0.2, [0.26, 0.27, 0.3]);
@@ -110,8 +149,8 @@ export function buildBowl() {
 
   // Grass-level: a dark apron so there is no seam under the wall.
   // The big screen's housing.
-  far.box([BOARD.x0 - 0.8, BOARD.y, BOARD.z0 - 0.8], [BOARD.x1 + 0.8, BOARD.y + 1.6, BOARD.z1 + 0.8], [0.06, 0.065, 0.08]);
-  for (const x of [BOARD.x0 + 4, BOARD.x1 - 4]) far.box([x - 0.2, BOARD.y + 0.5, BOARD.z1], [x + 0.2, BOARD.y + 0.9, BOARD.z1 + 6], [0.16, 0.17, 0.2]);
+  if (!open) far.box([BOARD.x0 - 0.8, BOARD.y, BOARD.z0 - 0.8], [BOARD.x1 + 0.8, BOARD.y + 1.6, BOARD.z1 + 0.8], [0.06, 0.065, 0.08]);
+  if (!open) for (const x of [BOARD.x0 + 4, BOARD.x1 - 4]) far.box([x - 0.2, BOARD.y + 0.5, BOARD.z1], [x + 0.2, BOARD.y + 0.9, BOARD.z1 + 6], [0.16, 0.17, 0.2]);
 
   for (const v of VIDEO) {
     const o = 0.7;
@@ -126,7 +165,7 @@ export function buildBowl() {
     far.quad(p(A, l, 1.4), p(B, l, 1.4), p(B, l, 0), p(A, l, 0), col);
     far.quad(p(A, l, 1.4), p(A, l, 0), p(A, h, 0), p(A, h, 1.4), col);
     far.quad(p(B, l, 0), p(B, l, 1.4), p(B, h, 1.4), p(B, h, 0), col);
-    for (const k of [0.2, 0.8]) far.tube([[lerp(A[0], B[0], k), lerp(A[1], B[1], k), h], [lerp(A[0], B[0], k), lerp(A[1], B[1], k), h + 14]], 0.12, [0.16, 0.17, 0.2], 6);
+    if (!open) for (const k of [0.2, 0.8]) far.tube([[lerp(A[0], B[0], k), lerp(A[1], B[1], k), h], [lerp(A[0], B[0], k), lerp(A[1], B[1], k), h + 14]], 0.12, [0.16, 0.17, 0.2], 6);
   }
 
   // The benches, coolers and pylons.
@@ -148,13 +187,14 @@ export function buildBowl() {
 }
 
 /** Quads with a texture: the field wall, the ribbon board and the big screen. */
-export function buildScreens() {
-  const strip = (d, z0, z1, tile) => {
+export function buildScreens(open = false) {
+  const strip = (d, z0, z1, tile, low = false) => {
     const r = ringAt(d);
     const far = [];
     const near = [];
     for (let i = 0; i + 1 < r.length; i++) {
       const a = r[i], b = r[i + 1];
+      if (open && !low && a.gap && b.gap) continue;
       const o = a.near || b.near ? near : far;
       const v = (p, z, t) => [p.x - p.nx * 0.03, p.y - p.ny * 0.03, z, -p.s / tile, t];
       o.push(...v(a, z0, 1), ...v(b, z0, 1), ...v(b, z1, 0), ...v(a, z0, 1), ...v(b, z1, 0), ...v(a, z1, 0));
@@ -171,16 +211,16 @@ export function buildScreens() {
   const { x0, x1, y, z0, z1 } = BOARD;
   const q = (x, z, u, v) => [x, y - 0.02, z, u, v];
   return {
-    wall: strip(0, 0, S.WALL_H, 48),
+    wall: strip(0, 0, S.WALL_H, 48, true),
     video: panel((v) => v.z0, (v) => v.z1, true),
     caption: panel((v) => v.z0 - v.strip, (v) => v.z0, false),
     ribbon: strip(UPPER_AT, LOWER_TOP + 1.15, UPPER_Z, 130),
-    board: new Float32Array([...q(x0, z0, 0, 1), ...q(x1, z0, 1, 1), ...q(x1, z1, 1, 0), ...q(x0, z0, 0, 1), ...q(x1, z1, 1, 0), ...q(x0, z1, 0, 0)]),
+    board: new Float32Array(open ? [] : [...q(x0, z0, 0, 1), ...q(x1, z0, 1, 1), ...q(x1, z1, 1, 0), ...q(x0, z0, 0, 1), ...q(x1, z1, 1, 0), ...q(x0, z1, 0, 0)]),
   };
 }
 
 /** Where the floodlights hang, for the glow sprites. */
-export function lightRig() {
+export function lightRig(open = false) {
   const back = UPPER_AT + UPPER_DEPTH - 11.05;
   const ring = ringAt(back);
   const total = ring[ring.length - 1].s;
@@ -188,8 +228,11 @@ export function lightRig() {
   const n = Math.round(total / 13);
   for (let i = 0; i < n; i++) {
     const p = at(ring, ((i + 0.5) / n) * total);
-    for (const o of [-1.7, 0, 1.7]) out.push({ x: p.x - p.ny * o, y: p.y + p.nx * o, z: ROOF_Z - 0.7, near: p.near });
+    if (open && p.gap) continue;
+    for (const o of [-1.7, 0, 1.7]) out.push({ x: p.x - p.ny * o, y: p.y + p.nx * o, z: ROOF_Z - 0.7, near: p.near, bank: i });
   }
+  // Two rows of lamps on each mast at the open end: these are the ones you watch come on.
+  if (open) MASTS.forEach((m, i) => { for (let r = 0; r < 2; r++) for (let q = 0; q < 4; q++) out.push({ x: m.x - 1.95 + q * 1.3, y: m.y - 0.2, z: m.z + 0.45 + r * 1.75, near: false, bank: 40 + i * 5, mast: true, halo: r === 1 && q === 1 }); });
   return out;
 }
 
@@ -212,7 +255,7 @@ const STREET = ['#3d4654', '#5a4a3e', '#6f7680', '#2c3340', '#8a8378', '#46524a'
  * Everybody in the building. Mostly the home side's colours, a block of visitors behind their own
  * bench, and the rest in coats. Eight floats a head.
  */
-export function buildCrowd(homeIdx, awayIdx, fill = 1) {
+export function buildCrowd(homeIdx, awayIdx, fill = 1, open = false) {
   const rnd = mulberry32(9001 + homeIdx * 41);
   const pal = (t) => {
     const c = [t.color, t.endzone, t.accent].map(hexRgb);
@@ -231,6 +274,7 @@ export function buildCrowd(homeIdx, awayIdx, fill = 1) {
       while (s < total) {
         const p = at(ring, s);
         s += 0.6 + rnd() * 0.12;
+        if (open && p.gap && (!seed || r >= OPEN_ROWS)) continue;
         // Aisles run straight up the deck, so they are keyed off the wall and not the row.
         const key = Math.abs(p.nx) > 0.9 ? p.y : Math.abs(p.ny) > 0.9 ? p.x : Math.atan2(p.ny, p.nx) * 26;
         if ((((key + seed) % 16) + 16) % 16 < 1.15) continue;
@@ -310,43 +354,135 @@ const INDOORS = {
   ...MOODS.night, sun: [-0.2, -0.36, 0.91], sunCol: [2.35, 2.35, 2.3], fillCol: [1.05, 1.08, 1.15], sky: [0.46, 0.49, 0.56],
   fog: [0.06, 0.065, 0.08, 0.0012], crowd: [0.62, 0.62, 0.66], top: [0.2, 0.22, 0.26], mid: [0.13, 0.145, 0.175], low: [0.05, 0.056, 0.07], stars: 0,
 };
+/** The rim of the roof, which is what the sun goes down behind: a box, in yards. */
+export const RIM = { x0: X0 - (UPPER_AT + UPPER_DEPTH - 11), x1: X1 + (UPPER_AT + UPPER_DEPTH - 11), y0: Y0 - (UPPER_AT + UPPER_DEPTH - 11), y1: Y1 + (UPPER_AT + UPPER_DEPTH - 11), z: ROOF_Z };
+
+/**
+ * THE LIGHT AT EVERY MOMENT OF A DAY, by the numbers in game/daylight.js. `high` is the sun's height in
+ * degrees; it goes down ahead and to the left, so the far stands hold the last of it. `crowd` is a fan
+ * in the shade and `crowdSun` what the sun adds to one who is in it. At 0.5 the sun has gone and the
+ * lamps have not come: that is as dark as it gets, and the men still have to be easy to see.
+ */
+const D = MOODS.day;
+const LIGHT_KEYS = [
+  [-1, { ...D, az: 0, crowd: [0.66, 0.68, 0.74], crowdSun: [0.52, 0.47, 0.36], glow: [1, 0.95, 0.8], glowK: 0.5, dusk: 0 }],
+  [-0.05, { ...D, az: 0, sunCol: [3.1, 2.75, 2.2], crowd: [0.64, 0.65, 0.72], crowdSun: [0.56, 0.45, 0.3], glow: [1, 0.9, 0.68], glowK: 0.6, dusk: 0.05 }],
+  [0, { high: 36, sunCol: [3.15, 2.72, 2.05], fill: [0.45, -0.62, 0.5], fillCol: [0.62, 0.64, 0.74], sky: [0.62, 0.68, 0.82], ground: [0.17, 0.22, 0.12], fog: [0.44, 0.5, 0.58, 0.0008], crowd: [0.64, 0.64, 0.7], crowdSun: [0.72, 0.56, 0.36], top: [0.15, 0.33, 0.68], mid: [0.38, 0.57, 0.82], low: [0.8, 0.82, 0.84], stars: 0, cloud: 0.9, lamps: 0.1, glow: [1, 0.86, 0.6], glowK: 0.7, dusk: 0.1 }],
+  [0.16, { high: 23, sunCol: [3.3, 2.5, 1.5], fill: [0.45, -0.62, 0.5], fillCol: [0.72, 0.68, 0.74], sky: [0.66, 0.66, 0.76], ground: [0.18, 0.2, 0.11], fog: [0.5, 0.46, 0.44, 0.0009], crowd: [0.62, 0.59, 0.64], crowdSun: [0.95, 0.62, 0.28], top: [0.14, 0.28, 0.6], mid: [0.46, 0.55, 0.72], low: [0.94, 0.8, 0.62], stars: 0, cloud: 0.85, lamps: 0.08, glow: [1, 0.74, 0.36], glowK: 0.6, dusk: 0.45 }],
+  [0.32, { high: 10, sunCol: [3.2, 1.95, 0.85], fill: [0.45, -0.62, 0.5], fillCol: [0.86, 0.72, 0.74], sky: [0.7, 0.6, 0.66], ground: [0.18, 0.17, 0.1], fog: [0.48, 0.35, 0.3, 0.001], crowd: [0.6, 0.52, 0.56], crowdSun: [1.15, 0.58, 0.16], top: [0.12, 0.2, 0.48], mid: [0.62, 0.52, 0.64], low: [1, 0.68, 0.36], stars: 0, cloud: 0.7, lamps: 0.06, glow: [1, 0.6, 0.18], glowK: 0.62, dusk: 0.85 }],
+  [0.44, { high: 4.4, sunCol: [2.7, 1.2, 0.42], fill: [0.45, -0.62, 0.5], fillCol: [0.92, 0.7, 0.8], sky: [0.7, 0.55, 0.68], ground: [0.16, 0.14, 0.11], fog: [0.38, 0.24, 0.26, 0.0011], crowd: [0.55, 0.46, 0.54], crowdSun: [1.05, 0.42, 0.12], top: [0.1, 0.13, 0.36], mid: [0.5, 0.33, 0.54], low: [1, 0.5, 0.22], stars: 0.02, cloud: 0.5, lamps: 0.06, glow: [1, 0.42, 0.1], glowK: 0.6, dusk: 1 }],
+  [0.5, { high: 1.2, sunCol: [0.03, 0.01, 0.005], fill: [0.45, -0.62, 0.5], fillCol: [0.94, 0.74, 0.92], sky: [0.68, 0.55, 0.74], ground: [0.14, 0.13, 0.12], fog: [0.26, 0.17, 0.24, 0.0012], crowd: [0.5, 0.42, 0.54], crowdSun: [0, 0, 0], top: [0.075, 0.09, 0.28], mid: [0.36, 0.24, 0.48], low: [0.98, 0.42, 0.24], stars: 0.08, cloud: 0.36, lamps: 0.06, glow: [1, 0.34, 0.14], glowK: 0.42, dusk: 1 }],
+  [0.6, { high: -2.5, sunCol: [1.5, 1.46, 1.42], fill: [0.42, 0.2, 0.55], fillCol: [0.92, 0.84, 1.06], sky: [0.54, 0.48, 0.66], ground: [0.12, 0.14, 0.11], fog: [0.13, 0.095, 0.16, 0.0014], crowd: [0.5, 0.45, 0.58], crowdSun: [0, 0, 0], top: [0.045, 0.06, 0.2], mid: [0.17, 0.14, 0.36], low: [0.72, 0.31, 0.3], stars: 0.25, cloud: 0.2, lamps: 0.7, glow: [0.9, 0.3, 0.2], glowK: 0.25, dusk: 0.9 }],
+  [0.74, { high: -8, sunCol: [2.4, 2.4, 2.35], fill: MOODS.night.fill, fillCol: [0.94, 0.96, 1.16], sky: [0.42, 0.43, 0.58], ground: [0.1, 0.16, 0.1], fog: [0.05, 0.05, 0.1, 0.0016], crowd: [0.5, 0.49, 0.6], crowdSun: [0, 0, 0], top: [0.02, 0.032, 0.11], mid: [0.08, 0.085, 0.22], low: [0.28, 0.17, 0.27], stars: 0.6, cloud: 0.08, lamps: 1, glow: [0.5, 0.2, 0.25], glowK: 0.2, dusk: 0.45 }],
+  [1, { ...MOODS.night, high: -20, crowdSun: [0, 0, 0], glow: [0, 0, 0], glowK: 0, dusk: 0 }],
+];
+/** What is behind the open end: how much mountain, how much city, how many trees. */
+const LAND = { DEN: [1, 0.55, 0.3], LV: [0.7, 0.9, 0], LAV: [0.5, 0.7, 0.2], SEA: [0.9, 0.8, 0.7], VAN: [1, 0.8, 0.7], MUN: [0.85, 0.4, 0.6], RIO: [0.95, 0.6, 0.5], ARI: [0.6, 0.5, 0], TOK: [0.6, 1, 0.1], MEX: [0.8, 0.8, 0.2], SF: [0.45, 0.9, 0.3], LAR: [0.6, 0.75, 0.1], PIT: [0.4, 0.8, 0.6], TEN: [0.35, 0.6, 0.7], GB: [0.12, 0.2, 1], BUF: [0.12, 0.45, 0.8], NE: [0.25, 0.3, 1], NYS: [0.05, 1.25, 0.1], NYE: [0.05, 1.25, 0.1], CHI: [0, 1.25, 0.1], CAR: [0.3, 0.7, 0.8], MAD: [0.5, 0.6, 0.2], LDN: [0.08, 0.9, 0.4], TOR: [0.05, 1.1, 0.2] };
+export const landOf = (i) => [...(LAND[TEAMS[i].abbr] || [0.15, 0.75, 0.5]), (i * 7.31) % 50];
+
+const mixOf = (a, b, k) => (typeof a === 'number' ? a + (b - a) * k : a.map((q, i) => q + (b[i] - q) * k));
+/** Down the field and a little to the left, out over the open end, where everybody can see it. */
+const WEST = [-0.242, 0.97];
+export function lightAt(t) {
+  let i = 1;
+  while (i < LIGHT_KEYS.length - 1 && LIGHT_KEYS[i][0] <= t) i++;
+  const [ta, A] = LIGHT_KEYS[i - 1];
+  const [tb, B] = LIGHT_KEYS[i];
+  const k = Math.min(1, Math.max(0, (t - ta) / (tb - ta)));
+  const M = {};
+  for (const key in B) if (key in A && key !== 'sun') M[key] = mixOf(A[key], B[key], k);
+  if (t < 0) {
+    // One o'clock: high, over the near right corner, and leaning down as the afternoon goes.
+    const h = lerp(0.88, 0.6, t + 1);
+    M.sun = M.disc = [D.sun[0] * (1.35 - h), D.sun[1] * (1.35 - h), h];
+  } else {
+    const e = (M.high * Math.PI) / 180;
+    M.disc = [WEST[0] * Math.cos(e), WEST[1] * Math.cos(e), Math.sin(e)];
+    // The key light is the sun until it is gone, and after that it is the lamps.
+    const s = Math.max(e, 0.05);
+    M.sun = t < 0.5 ? [WEST[0] * Math.cos(s), WEST[1] * Math.cos(s), Math.sin(s)] : MOODS.night.sun;
+  }
+  M.rim = t < 0.5 ? 1 : 0;
+  M.t = t;
+  return M;
+}
+/** How much of it is night: 0 in daylight, 1 under the lamps. Takes a time or an old-style name. */
+export const nightness = (m) => (m === 'night' ? 1 : m === 'dusk' ? 0.5 : typeof m === 'number' ? Math.min(1, Math.max(0, (m - 0.42) / 0.3)) : 0);
+
+/** Which floodlights are lit: they do not all come on at once, and each takes a while to warm up. */
+export function lampAt(M, bank) {
+  const all = +(M.lampsAll || 0);
+  if (M.t === undefined || M.t >= 0.72 || all >= 1 || M.t < 0.5) return M.lamps;
+  const on = Math.min(1, Math.max(0, (M.t - 0.505 - ((bank * 7) % 13) * 0.0042) / 0.07));
+  // A cough of light, and then it climbs.
+  const own = on <= 0 ? 0.05 : 0.22 + 0.78 * on * on;
+  return own + (M.lamps - own) * all;
+}
+
 const airs = new Map();
-/** The light of `mood` in weather `w`: clouds take the sun, rain takes the distance, snow lights it from below. */
+/**
+ * The light of `mood` in weather `w`: clouds take the sun, rain takes the distance, snow lights it from
+ * below. `mood` is a time of day (game/daylight.js) or one of the names in MOODS.
+ */
 export function moodOf(mood, w) {
-  const M = MOODS[mood] || MOODS.night;
+  const timed = typeof mood === 'number';
+  const M = timed ? lightAt(mood) : MOODS[mood] || MOODS.night;
   if (!w || w.kind === 'clear' || mood === 'studio') return M;
   // It moves all game, so in hundredths: nobody can see a step that size.
   const amt = Math.round(w.amount * 100) / 100;
-  const key = `${mood}|${w.kind}|${amt}`;
+  const n = nightness(mood);
+  const key = `${timed ? mood.toFixed(3) : mood}|${w.kind}|${amt}|${w.under ? w.under.kind + w.under.amount.toFixed(2) : ''}`;
   let out = airs.get(key);
   if (out) return out;
   if (w.kind === 'dome') {
     // Daylight comes through the panels.
-    const glow = mood === 'night' ? 1 : mood === 'dusk' ? 1.7 : 2.6;
+    const glow = !timed && mood === 'dusk' ? 1.7 : 2.6 - 1.6 * n;
     out = { ...INDOORS, top: INDOORS.top.map((q) => q * glow), mid: INDOORS.mid.map((q) => q * glow), roof: 1 };
-  } else {
-    const a = amt;
-    const fog = w.kind === 'fog';
-    const lit = mood === 'night';
-    const falling = w.kind !== 'clouds' && !fog;
-    const grey = (c, k, to) => { const l = (c[0] * 0.3 + c[1] * 0.55 + c[2] * 0.15) * to; return [c[0] + (l * 0.97 - c[0]) * k, c[1] + (l - c[1]) * k, c[2] + (l * 1.07 - c[2]) * k]; };
-    const snow = w.kind === 'snow';
-    const sun = lit ? (falling ? 0.94 - 0.24 * a : 1) : 1 - (falling ? 0.66 : fog ? 0.5 : 0.36) * (0.4 + 0.6 * a);
-    const dim = falling && !snow ? 0.74 - 0.3 * a : 0.86;
-    out = {
-      ...M,
-      sunCol: grey(M.sunCol, lit ? 0 : 0.8, 1).map((q) => q * sun),
-      fillCol: M.fillCol.map((q) => q * (snow ? 1.2 : 1)),
-      sky: grey(M.sky, 0.6, 1).map((q) => q * (lit ? 1 : 1.12) * (snow ? 1.15 : 1)),
-      crowd: M.crowd.map((q) => q * (lit ? 0.95 : 0.8)),
-      top: grey(M.top, 0.9, lit ? 1.6 : dim * 1.25), mid: grey(M.mid, 0.9, lit ? 1.5 : dim), low: grey(M.low, 0.85, lit ? 1.4 : dim),
-      stars: 0, cloud: lit ? 0.12 : 0.55, cover: fog ? 1 : 0.5 + 0.5 * a, lamps: Math.max(M.lamps, falling || fog ? 0.95 : 0.4),
-      fog: [...(lit ? (fog ? [0.17, 0.19, 0.225] : snow ? [0.12, 0.135, 0.165] : [0.06, 0.07, 0.095]) : fog ? [0.5, 0.535, 0.57] : snow ? [0.52, 0.55, 0.6] : [0.3, 0.34, 0.39]).map((q) => q * (mood === 'dusk' ? 0.62 : 1)),  (fog ? 0.006 + 0.011 * a : snow ? 0.0014 + 0.0062 * a * a : falling ? 0.0012 + 0.0062 * a * a : M.fog[3] * 1.2)],
-    };
+  } else if (timed && n > 0 && n < 1) {
+    // Somewhere in between, it is some of each.
+    const [a, b] = [cloudy(M, w.kind, amt, 0, mood), cloudy(M, w.kind, amt, 1, mood)];
+    out = { ...a };
+    for (const q in b) if (typeof b[q] === 'number' || (Array.isArray(b[q]) && typeof b[q][0] === 'number')) out[q] = mixOf(a[q], b[q], n);
+    out.sun = M.sun; out.lampsAll = true;
+  } else out = cloudy(M, w.kind, amt, n, mood);
+  if (w.kind === 'fog' && amt < 0.45) {
+    // Thin enough, and the day it is hiding comes through. At nothing it IS that day, so it can come and go.
+    const under = w.under ? moodOf(mood, w.under) : M;
+    const k = amt / 0.45;
+    const thin = { ...under };
+    for (const q in under) if (q in out && (typeof under[q] === 'number' || (Array.isArray(under[q]) && typeof under[q][0] === 'number'))) thin[q] = mixOf(under[q], out[q], k * k * (3 - 2 * k));
+    thin.cover = (under.cover || 0) + ((out.cover || 0) - (under.cover || 0)) * k;
+    thin.lampsAll = +(under.lampsAll || 0) + (+(out.lampsAll || 0) - +(under.lampsAll || 0)) * k;
+    out = thin;
   }
   if (airs.size > 400) airs.clear();
   airs.set(key, out);
   return out;
+}
+
+function cloudy(M, kind, a, lit, mood) {
+  const fog = kind === 'fog';
+  const falling = kind !== 'clouds' && !fog;
+  const grey = (c, k, to) => { const l = (c[0] * 0.3 + c[1] * 0.55 + c[2] * 0.15) * to; return [c[0] + (l * 0.97 - c[0]) * k, c[1] + (l - c[1]) * k, c[2] + (l * 1.07 - c[2]) * k]; };
+  const snow = kind === 'snow';
+  const sun = lit ? (falling ? 0.94 - 0.24 * a : 1) : 1 - (falling ? 0.66 : fog ? 0.5 : 0.36) * (0.4 + 0.6 * a);
+  const dim = falling && !snow ? 0.74 - 0.3 * a : 0.86;
+  // Scattered cloud lets a sunset through, and is lit up by it. Rain does not.
+  const held = kind === 'clouds' ? 0.9 - 0.45 * (1 - a) * (M.dusk || 0) : 0.9;
+  // The end of the day gets through as a colour in the gray.
+  const late = typeof mood === 'number' && mood > 0 && !lit ? 1 : 0;
+  return {
+    ...M,
+    sunCol: grey(M.sunCol, lit ? 0 : late ? 0.55 : 0.8, 1).map((q) => q * sun),
+    fillCol: M.fillCol.map((q) => q * (snow ? 1.2 : 1) * (late ? 1.15 : 1)),
+    sky: grey(M.sky, 0.6, 1).map((q) => q * (lit ? 1 : 1.12) * (snow ? 1.15 : 1)),
+    crowd: M.crowd.map((q) => q * (lit ? 0.95 : M.crowdSun ? 1.05 : 0.8)),
+    crowdSun: M.crowdSun?.map((q) => q * (kind === 'clouds' ? 1 - 0.7 * a : 0.15)),
+    top: grey(M.top, held, lit ? 1.6 : dim * 1.25), mid: grey(M.mid, held * (late ? 0.8 : 1), lit ? 1.5 : dim), low: grey(M.low, held * (late ? 0.7 : 0.94), lit ? 1.4 : dim),
+    stars: 0, cloud: lit ? 0.12 : late ? M.cloud * 0.6 : 0.55, cover: fog ? 1 : 0.5 + 0.5 * a, lamps: Math.max(M.lamps, falling || fog ? 0.95 : 0.4),
+    glowK: (M.glowK || 0) * (kind === 'clouds' ? 1 - 0.6 * a : 0.18), rim: (M.rim || 0) * (kind === 'clouds' ? 1 - a : 0), lampsAll: falling || fog,
+    fog: [...(lit ? (fog ? [0.17, 0.19, 0.225] : snow ? [0.12, 0.135, 0.165] : [0.06, 0.07, 0.095]) : fog ? [0.5, 0.535, 0.57] : snow ? [0.52, 0.55, 0.6] : [0.3, 0.34, 0.39]).map((q) => q * (mood === 'dusk' ? 0.62 : late ? 1 - 0.3 * Math.min(1, mood * 2) : 1)), (fog ? 0.0035 + 0.0135 * a : snow ? 0.0014 + 0.0062 * a * a : falling ? 0.0012 + 0.0062 * a * a : M.fog[3] * 1.2)],
+  };
 }
 
 /**
@@ -355,7 +491,7 @@ export function moodOf(mood, w) {
  * `cells` is how many different signs there are to hand out; nobody has the same one.
  */
 export const SIGN_GRID = { cols: 5, rows: 14 };
-export function buildSigns(homeIdx, cells) {
+export function buildSigns(homeIdx, cells, open = false) {
   const rnd = mulberry32(511 + homeIdx * 17);
   const far = [];
   const near = [];
@@ -365,7 +501,7 @@ export function buildSigns(homeIdx, cells) {
   for (let i = cells - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
   const total = ringAt(0).at(-1).s;
   for (let i = 0; i < cells; i++) {
-    const row = 1 + Math.floor(rnd() * 8);
+    const row = 1 + Math.floor(rnd() * (open ? 7 : 8));
     const ring = ringAt((row + 0.4) * S.LOWER_RUN);
     const s = (((i + 0.2 + rnd() * 0.6) / cells) % 1) * ring[ring.length - 1].s;
     const p = at(ring, s);

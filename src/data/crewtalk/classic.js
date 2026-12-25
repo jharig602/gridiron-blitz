@@ -68,4 +68,7 @@ export default {
   onFire: { answer: [any('Do not put him out! Get marshmallows!', 'You could cook on him. I would.')] },
   recover: { lines: [any('{P} is on it, folks! {T} ball!', 'At the bottom of the pile, folks, it is {P}!')], answer: [any('I lost two teeth in a pile like that. I also found three.')] },
   closeGame: { lines: [any('{SC}, folks, and do not even think about warming up the car.')], answer: [any('I am so nervous I stopped eating. That is a lie. I am eating faster.')] },
+  golden: { lines: [any('Golden hour, folks. Bring the kids to the window.')], answer: [any('The whole field looks like it was dipped in butter.')] },
+  sunset: { lines: [any('The sun is down, folks, right on schedule. Mark it down.')], answer: [any('That sky is the color of a good ham.', 'It looks like a big sherbet, Chip.')] },
+  lampsOn: { lines: [any('Up come the lights, folks, and good evening to you.')], answer: [any('That is how my refrigerator looks at midnight.')] },
 };

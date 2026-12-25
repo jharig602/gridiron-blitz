@@ -67,4 +67,7 @@ export default {
   onFire: { answer: [any('Somebody check my sprinklers.')] },
   recover: { lines: [any('{P} has it! He is underneath, bless him, but he has it!')], answer: [any('I found a watch in a pile like that. It was mine.')] },
   closeGame: { lines: [any('{SC}! I do not entirely follow it, and I cannot breathe!')], answer: [any('Nobody is leaving. You know what I would sell right now?')] },
+  golden: { lines: [any('What a perfectly lovely evening. I feel I should be holding a small sandwich.')], answer: [any('This is happy hour, Pip. This is what it looks like from outside.')] },
+  sunset: { lines: [any('Oh, do look at the sky! It is showing off!')], answer: [any('That is my place. That is when I turn the sign on.')] },
+  lampsOn: { lines: [any('Somebody has put the big lights on! How exciting!')], answer: [any('When I do that, it means go home.')] },
 };

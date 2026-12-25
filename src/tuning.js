@@ -237,6 +237,21 @@ export const WEATHER = {
   FLASH_GAP: 8,           // seconds between lightning, at the very least: it must never be a strobe
   FLASH_ODDS: 0.1,        // per second after that, at the height of the storm
   GUST_EVERY: 9,          // seconds between gusts, about
+  SPELL: [45, 115],       // seconds a heavy or a light spell lasts; fog takes half as long again
+  HEAVY: [1, 1.35],       // what a heavy spell does to how hard it is coming down
+  LIGHT: [0.16, 0.5],     // and a light one
+  TURN: 0.09,             // per second, how fast one becomes the other
+  FOG_TURN: 0.04,
+  FOG_LATER: 0.04,        // the odds of fog rolling in during a dry game, on top of what the city has
+  FOG_LIFTS: 0.5,         // and of a foggy one clearing up for good
+  NEWS_GAP: 150,          // seconds before the booth mentions it slackening or picking up again
+  WHITE_FROM: 0.55,       // snow this heavy has whiteouts in it
+  WHITE_EVERY: [80, 190], // seconds between them
+  WHITE_LASTS: [13, 24],
+  WHITE_AIR: 0.0185,      // how thick the air gets at the worst of one: you can still see a man 30 yards out
+  DROP_WHITE: 0.06,       // off a catch in the middle of one
+  PILE: 0.0017,           // per second of the heaviest snow, how much more of the ground it covers
+  CHURN: 0.0021,          // per second on soaked ground, how much of it turns to mud
   SOAK: 0.012,            // per second of play, how fast the ground and the men take it on
   DROP_FOG: 0.02,
   TEMP_SPREAD: 13,        // degrees either side of normal for the week
@@ -249,6 +264,14 @@ export const WEATHER = {
   DROP_SNOW: 0.04,
   FUMBLE_RAIN: 0.4,       // on top of the odds a hit jars it loose
   FUMBLE_SNOW: 0.3,
+};
+
+/** THE SUN, in a game that kicks off at 4:25. See game/daylight.js. */
+export const DAY = {
+  SUNSET: [0.56, 0.4],    // how much of the game has gone when it sets, in September and in January
+  DARK_AFTER: 0.3,        // and how much more of it before it is properly dark
+  FASTEST: 0.012,         // per second: the clock can jump, the sun cannot
+  GOLD: 0.27,
 };
 
 /** THE CROWD. How loud, 0 to 1, by what is going on. They are for the home side. See game/crowd.js. */

@@ -1,10 +1,11 @@
-import { CAM, VIEW_W, VIEW_H, FIELD } from '../tuning.js';
+import { CAM, VIEW_W, VIEW_H, FIELD, WEATHER } from '../tuning.js';
 import * as SH from './shaders.js';
 import { mul, perspective, lookAt, ortho, norm, cross } from './mat.js';
 import { buildPlayer, buildCivilian, buildBall, STRIDE } from './mesh.js';
 import { BONE_TEXELS } from './skeleton.js';
 import { digitAtlas, markAtlas, fieldPaint, ribbon, wallPaint, createBoard, createCaption, signAtlas } from './paint.js';
-import { buildBowl, buildScreens, buildCrowd, buildPost, fanMesh, lightRig, SKY_DOME, moodOf, buildSigns, SIGN_GRID } from './world.js';
+import { createTracks, TRACK } from './tracks.js';
+import { buildBowl, buildScreens, buildCrowd, buildPost, fanMesh, lightRig, SKY_DOME, landOf, OPEN_END, moodOf, nightness, lampAt, RIM, buildSigns, SIGN_GRID } from './world.js';
 
 /**
  * THE 3D RENDERER. Draws one VIEW — a camera, some posed people, a ball, some sprites — into its own
@@ -46,6 +47,9 @@ export function gameMatrix(cam) {
     -X * cam.x + sx * back, (hz + sy) * back - Y * CAM.HEIGHT, A * back + Bz, back,
   ]);
 }
+
+/** How dark the shadow of a cloud is as it goes over. Fog hides it, and gives it back. */
+const shadeOf = (w) => (w.kind === 'clear' ? 0.5 : w.kind === 'clouds' ? 0.62 - 0.35 * w.amount : w.kind === 'fog' ? shadeOf(w.under || { kind: 'clear' }) * (1 - Math.min(1, w.amount * 2.2)) : 0);
 
 export function createRenderer(quality = 'high') {
   const canvas = document.createElement('canvas');
@@ -139,17 +143,17 @@ export function createRenderer(quality = 'high') {
   };
 
   const meshes = { player: skinned(buildPlayer()), civ: skinned(buildCivilian()) };
-  const bowlData = buildBowl();
-  const bowl = { far: props(bowlData.far), near: props(bowlData.near) };
   const post = props(buildPost());
-  const sc = buildScreens();
-  const screens = {
-    wall: { far: quads(sc.wall.far), near: quads(sc.wall.near) },
-    ribbon: { far: quads(sc.ribbon.far), near: quads(sc.ribbon.near) },
-    board: quads(sc.board),
-    video: quads(sc.video),
-    caption: quads(sc.caption),
-  };
+  // Two buildings: a bowl with a roof on it, and one with an open end. Each made the first time it is needed.
+  const built = {};
+  const building = (open) => (built[open] ||= (() => {
+    const w = buildBowl(open);
+    const q = buildScreens(open);
+    return {
+      bowl: { far: props(w.far), near: props(w.near) }, lamps: lightRig(open),
+      screens: { wall: { far: quads(q.wall.far), near: quads(q.wall.near) }, ribbon: { far: quads(q.ribbon.far), near: quads(q.ribbon.near) }, board: quads(q.board), video: quads(q.video), caption: quads(q.caption) },
+    };
+  })());
   // The ball keeps its rest position in the colour slot; the shader paints from that.
   const ballSrc = buildBall();
   const ballData = [];
@@ -252,7 +256,9 @@ export function createRenderer(quality = 'high') {
   gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, vidZ);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
-  const lamps = lightRig();
+  const tracks = createTracks(gl);
+  let openEnd = true;
+  let land = [0.15, 0.75, 0.5, 0];
   const IDENT = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
   let venue = '';
   let signs = null;
@@ -288,18 +294,20 @@ export function createRenderer(quality = 'high') {
     resize(w, h) { if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } },
 
     /** Dress the building for a game. Cheap to call every frame; it only works when something changed. */
-    setVenue(home, away) {
-      const key = `${home}|${away}|${level}`;
+    setVenue(home, away, roofed = false) {
+      const key = `${home}|${away}|${level}|${roofed}`;
       if (key === venue) return;
       const newHome = venue.split('|')[0] !== String(home);
       venue = key;
+      openEnd = !roofed;
+      land = landOf(home);
       if (newHome) {
         for (const [k, src, repeat] of [['paint', fieldPaint(home), false], ['ribbon', ribbon(home), true], ['wall', wallPaint(home), true]]) {
           if (tex[k]) gl.deleteTexture(tex[k]);
           tex[k] = image(src, { repeat });
         }
       }
-      const c = buildCrowd(home, away, level === 'high' ? 1 : 0.55);
+      const c = buildCrowd(home, away, level === 'high' ? 1 : 0.55, openEnd);
       for (const k of ['far', 'near']) {
         gl.bindBuffer(gl.ARRAY_BUFFER, crowdBuf[k].b);
         gl.bufferData(gl.ARRAY_BUFFER, c[k], gl.STATIC_DRAW);
@@ -309,16 +317,17 @@ export function createRenderer(quality = 'high') {
 
     /** Hand out the crowd's signs. `texts` is what is written on them; a new list means new signs. */
     setSigns(home, away, texts) {
-      const key = `${home}|${texts.join()}`;
+      const key = `${home}|${openEnd}|${texts.join()}`;
       if (key === signKey) return;
       signKey = key;
       const n = Math.min(texts.length, SIGN_GRID.cols * SIGN_GRID.rows);
       if (signs) { gl.deleteTexture(signs.tex); for (const k of ['far', 'near']) { gl.deleteVertexArray(signs[k].vao); gl.deleteBuffer(signs[k].vb); } }
-      const s = buildSigns(home, n);
+      const s = buildSigns(home, n, openEnd);
       signs = { tex: image(signAtlas(texts.slice(0, n), SIGN_GRID.cols, SIGN_GRID.rows, [home, away])), far: quads(s.far), near: quads(s.near) };
       R.signSpots = s.spots;
     },
     signSpots: [],
+    tracks,
 
     updateBoard(...a) { if (board.paint(...a)) fillTex(tex.board, board.canvas); },
 
@@ -360,7 +369,11 @@ export function createRenderer(quality = 'high') {
     }
     if (W0?.gust && W0.kind === 'snow') {
       // A gust in a blizzard: for a second or two there is hardly anything there.
-      M = { ...M, fog: [M.fog[0], M.fog[1], M.fog[2], M.fog[3] * (1 + 1.1 * W0.gust * W0.amount)] };
+      const w = W0.white || 0;
+      const lit = nightness(v.mood);
+      const pale = [0.56 - 0.26 * lit, 0.59 - 0.265 * lit, 0.64 - 0.27 * lit];
+      const thick = Math.min(WEATHER.WHITE_AIR, M.fog[3] * (1 + 1.1 * W0.gust * W0.amount));
+      M = { ...M, fog: [...pale.map((q, i) => M.fog[i] + (q - M.fog[i]) * w * 0.85), thick + (WEATHER.WHITE_AIR - thick) * w] };
     }
     const outside = !!W0 && W0.kind !== 'dome';
     const tv = v.cam.type === 'tv';
@@ -465,15 +478,18 @@ export function createRenderer(quality = 'high') {
     bind(1, shadowTex);
     bind(2, tex.digits);
     bind(3, tex.marks);
+    bind(5, tracks.tex);
+    gl.activeTexture(gl.TEXTURE0);
     const light = {
       uVP: VP, uEye: eye, uSun: sun, uSunCol: M.sunCol, uSky: M.sky, uGround: M.ground, uFill: norm(M.fill), uFillCol: M.fillCol,
-      uFog: M.fog, uShadowM: SM, uShadow: 1, uShadowOn: shadows ? 1 : 0, uTime: v.time, uPeople: 0, uDigits: 2, uMarks: 3, uAlpha: 1, uGloss: 0, uModel: IDENT, uWx: [W0?.wet || 0, W0?.mud || 0, W0?.kind === 'snow' ? 0.35 + 0.65 * W0.amount : 0],
+      uFog: M.fog, uRim: [v.venue ? M.rim || 0 : 0, RIM.z, openEnd ? OPEN_END.z : 0, OPEN_END.y], uRimBox: [RIM.x0, RIM.x1, RIM.y0, RIM.y1], uShadowM: SM, uShadow: 1, uShadowOn: shadows ? 1 : 0, uTime: v.time, uPeople: 0, uDigits: 2, uMarks: 3, uAlpha: 1, uGloss: 0, uModel: IDENT, uWx: [W0?.wet || 0, W0?.mud || 0, W0?.kind === 'snow' ? 0.35 + 0.65 * W0.amount : 0],
     };
     const use = (p, extra) => { gl.useProgram(p.p); set(p, light); if (extra) set(p, extra); };
 
     if (count) { use(P.person); drawPeople(); }
     if (ballM) { use(P.ball, { uModel: ballM, uAlpha: v.ball.alpha ?? 1 }); drawProps(ball); }
 
+    const { bowl, screens, lamps } = v.venue ? building(openEnd) : {};
     if (v.venue) {
       const near = tv;
       use(P.prop);
@@ -510,12 +526,12 @@ export function createRenderer(quality = 'high') {
       }
 
       gl.useProgram(P.crowd.p);
-      set(P.crowd, { uVP: VP, uEye: eye, uTime: v.time, uMood: v.crowd || 0, uAwayMood: v.awayCrowd ?? v.crowd ?? 0, uWx: [W0?.kind === 'rain' ? 0.12 + 0.36 * W0.amount : 0, W0?.kind === 'snow' ? W0.amount : 0, 0], uKey: M.crowd, uFog: M.fog });
+      set(P.crowd, { uVP: VP, uEye: eye, uTime: v.time, uMood: v.crowd || 0, uAwayMood: v.awayCrowd ?? v.crowd ?? 0, uWx: [W0?.kind === 'rain' ? 0.12 + 0.36 * W0.wet : 0, W0?.kind === 'snow' ? Math.min(1, 0.15 + W0.lying) : 0, 0], uKey: M.crowd, uKeySun: M.crowdSun || [0, 0, 0], uSun: sun, uRim: [M.rim || 0, RIM.z, openEnd ? OPEN_END.z : 0, OPEN_END.y], uRimBox: [RIM.x0, RIM.x1, RIM.y0, RIM.y1], uFog: M.fog });
       for (const k of near ? ['far', 'near'] : ['far']) {
         gl.bindVertexArray(crowdBuf[k].vao);
         gl.drawArraysInstanced(gl.TRIANGLES, 0, fan.length / 3, crowdBuf[k].n);
       }
-      use(P.field, { uPaint: 4, uLines: v.lines || [-99, -99, 0, 0], uSurround: [0.1, 0.2, 0.1], uIce: v.ice ? 1 : 0, uWet: W0?.wet ?? 0, uSnow: W0?.lying ?? 0, uShade: outside && v.mood !== 'night' ? (W0.kind === 'clear' ? 0.5 : W0.kind === 'clouds' ? 0.62 - 0.35 * W0.amount : 0) : 0, uRain: W0?.kind === 'rain' ? W0.amount : 0 });
+      use(P.field, { uPaint: 4, uTrack: 5, uTrackAt: [TRACK.x0, TRACK.y0, TRACK.w, tracks.flip ? -TRACK.h : TRACK.h], uMud: W0?.mud ?? 0, uWhite: W0?.white || 0, uDrift: W0?.drift || 0, uLines: v.lines || [-99, -99, 0, 0], uSurround: [0.1, 0.2, 0.1], uIce: v.ice ? 1 : 0, uWet: W0?.wet ?? 0, uSnow: W0?.lying ?? 0, uShade: outside && nightness(v.mood) < 0.3 ? shadeOf(W0) : 0, uRain: W0?.kind === 'rain' ? W0.amount : 0 });
       bind(4, tex.paint);
       gl.bindVertexArray(fieldVao);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
@@ -529,7 +545,7 @@ export function createRenderer(quality = 'high') {
     if (v.venue) {
       gl.depthFunc(gl.LEQUAL);
       gl.useProgram(P.sky.p);
-      set(P.sky, { uVP: VP, uEye: eye, uTop: M.top, uMid: M.mid, uLow: M.low, uStars: M.stars, uCloud: M.cloud, uCover: M.cover || 0, uFlash: W0?.flash || 0, uBolt: W0?.where || 0, uRoof: M.roof || 0, uTime: v.time });
+      set(P.sky, { uVP: VP, uEye: eye, uTop: M.top, uMid: M.mid, uLow: M.low, uStars: M.stars, uCloud: M.cloud, uCover: M.cover || 0, uDisc: M.disc || [0, 0, -1], uHalo: [...(M.glow || [0, 0, 0]), M.glowK || 0], uDusk: M.dusk || 0, uFogC: [M.fog[0], M.fog[1], M.fog[2]], uFall: W0?.kind === 'rain' ? W0.amount : 0, uGust: W0?.drift || 0, uLand: land, uLit: nightness(v.mood), uHaze: 1 - Math.exp(-M.fog[3] * 150), uFlash: W0?.flash || 0, uBolt: W0?.where || 0, uRoof: M.roof || 0, uTime: v.time });
       gl.bindVertexArray(skyVao);
       gl.drawArrays(gl.TRIANGLES, 0, SKY_DOME.length / 3);
     }
@@ -547,18 +563,37 @@ export function createRenderer(quality = 'high') {
       }
     }
     let n = v.spriteCount || 0;
+    const wetAir = Math.min(1, (W0?.amount || 0) * 4);
     if (n || v.venue) {
       spriteData.set(v.sprites.subarray(0, Math.min(n, MAX_SPRITES - 200) * 12));
       n = Math.min(n, MAX_SPRITES - 200);
       if (v.venue) {
         for (const l of lamps) {
           if (l.near && !tv) continue;
+          const on = lampAt(M, l.bank);
           const o = n * 12;
-          spriteData.set([l.x, l.y, l.z, 0.95 + 1.6 * M.lamps, 1.6, 1.62, 1.75, 0.25 + 0.75 * M.lamps, 4, 1, 1, 0], o);
+          spriteData.set([l.x, l.y, l.z, (l.mast ? 0.75 : 0.95) + (l.mast ? 1 : 1.6) * on, 1.6, 1.62, 1.75, 0.25 + 0.75 * on, 4, 1, 1, 0], o);
           n++;
           if (outside && ['rain', 'snow', 'fog'].includes(W0.kind)) {
-            // Light standing in the wet air round each bank.
-            spriteData.set([l.x, l.y, l.z, 9 + 7 * W0.amount, M.fog[0] + 0.5, M.fog[1] + 0.52, M.fog[2] + 0.58, 0.1 + 0.12 * W0.amount, 0, 1, 1, 0], n * 12);
+            // Light standing in the wet air round each bank. One to a mast: its eight lamps share it.
+            if (l.mast && !l.halo) continue;
+            spriteData.set([l.x, l.y, l.z, l.mast ? 5 + 4 * W0.amount : 9 + 7 * W0.amount, M.fog[0] + 0.5, M.fog[1] + 0.52, M.fog[2] + 0.58, (0.1 + 0.12 * W0.amount) * wetAir * (l.mast ? 2.2 : 1) * on, 0, 1, 1, 0], n * 12);
+            n++;
+          }
+        }
+      }
+      if (v.venue && outside && nightness(v.mood) > 0.35 && ['rain', 'snow', 'fog'].includes(W0.kind)) {
+        // The beams themselves, where there is something in the air for them to catch on.
+        for (const l of lamps) {
+          if (!l.halo) continue;
+          for (const q of [-1, 1]) {
+            const x = l.x + (FIELD.WIDTH / 2 - l.x) * 0.34 + q * 7;
+            const c = [x, l.y - 14, l.z - 9];
+            const d = [c[0] - l.x, c[1] - l.y, c[2] - l.z];
+            const [ax, ay] = [d[0] * right[0] + d[1] * right[1] + d[2] * right[2], d[0] * up[0] + d[1] * up[1] + d[2] * up[2]];
+            const len = Math.hypot(ax, ay);
+            if (len < 3 || n >= MAX_SPRITES - 1) continue;
+            spriteData.set([...c, 5.2, 0.8, 0.86, 1, (0.035 + 0.05 * W0.amount) * wetAir * nightness(v.mood), 5, 1, len / 5.2, Math.atan2(ax, -ay)], n * 12);
             n++;
           }
         }
@@ -582,13 +617,13 @@ export function createRenderer(quality = 'high') {
       gl.depthMask(false);
       gl.useProgram(P.fall.p);
       set(P.fall, {
-        uVP: VP, uEye: eye, uRight: right, uUp: up, uTime: v.time % 1000, uSnowy: snow ? 1 : 0, uBox: [46, 40, 22],
+        uVP: VP, uEye: eye, uRight: right, uUp: up, uTime: v.time % 1000, uSnowy: snow ? 1 : 0, uFell: W0.fell ?? v.time % 1000, uFlake: W0.flake ?? 0.5, uWhite: W0.white || 0, uBox: [46, 40, 22],
         uAt: [eye[0] + f[0] * reach, eye[1] + f[1] * reach, 0], uBlow: (W0.blow ?? W0.wind ?? 1) * (snow ? 1.6 : 2.6), uDrift: (W0.drift || 0) * (snow ? 1.6 : 2.6),
-        uTint: snow ? [0.94, 0.96, 1] : v.mood === 'night' ? [0.72, 0.8, 0.95] : [0.8, 0.85, 0.92],
+        uTint: snow ? [0.94, 0.96, 1] : nightness(v.mood) > 0.5 ? [0.72, 0.8, 0.95] : [0.8, 0.85, 0.92],
       });
       gl.bindVertexArray(fallVao);
       const most = quality === 'low' ? 1500 : snow ? 5200 : 6400;
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, Math.round(most * (0.12 + 0.88 * W0.amount) * (0.8 + 0.4 * (W0.gust || 0)) * (target ? 0.4 : 1)));
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, Math.round(most * (0.12 + 0.88 * W0.amount) * (0.8 + 0.4 * (W0.gust || 0)) * (target ? 0.4 : 1) * (snow ? (1.7 - 0.95 * (W0.flake ?? 0.5)) * (1 + 0.9 * (W0.white || 0)) : 1)));
     }
     gl.depthMask(true);
     gl.bindVertexArray(null);

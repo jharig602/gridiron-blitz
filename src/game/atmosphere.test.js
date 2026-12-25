@@ -1,7 +1,7 @@
 import { TEAMS } from '../data/teams.js';
 import { CLIMATE } from '../data/climate.js';
-import { WEATHER_TALK } from '../data/weathertalk.js';
-import { SIM } from '../tuning.js';
+import { WEATHER_TALK, SKY_CALLS } from '../data/weathertalk.js';
+import { SIM, WEATHER } from '../tuning.js';
 import { makePlayer } from './entities.js';
 import { updatePlayer } from './physics.js';
 import { fumbleChance } from './ball.js';
@@ -10,7 +10,8 @@ import { FAIR, LAST_WEEK, sky, setSky, forecast, forecastFor, footing, cutting, 
 import { CREWS, onAir } from '../data/crews.js';
 import { createTrust, TRUST } from './speech.js';
 import { createCrowd, react, stepCrowd } from './crowd.js';
-import { moodOf, MOODS } from '../gl/world.js';
+import { moodOf, MOODS, lightAt, lampAt } from '../gl/world.js';
+import { day, startDay, stepDay, sunAt, isDark, KICKOFFS } from './daylight.js';
 import { CROWD_SOUNDS, makeBowl } from '../core/crowdvoice.js';
 
 /** The weather and the crowd. Weather is measured in what it does; the crowd in who it is for. */
@@ -83,13 +84,76 @@ export async function runAtmosphereTest() {
     const worst = Math.max(...flashes.map((t) => flashes.filter((u) => u >= t && u < t + 1).length));
     ok('there is lightning, and the thunder comes after it', booms > 5 && booms >= flashes.length / 2 - 1, `${booms} in ${mins} minutes`);
     ok('it is never a strobe: two flickers in a second at the most, and long gaps', worst <= 2 && flashes.every((t, i) => !i || t - flashes[i - 1] < 0.5 || t - flashes[i - 1] > 7), `${worst}`);
+    // --- spells ------------------------------------------------------------------------------------
+    // Eighteen minutes, which is about what a game takes, watched once a second.
+    const play = (w) => { const s = setSky(w); const log = []; const news = []; for (let i = 0; i < 18 * 60 * 20; i++) { stepSky(0.05, i / 21600); if (s.news) { news.push(s.news); s.news = null; } if (i % 20 === 0) log.push({ ...s }); } return { log, news, end: s, start: log[0] }; };
+    const swings = (log) => { let n = 0; let way = 0; let edge = log[0].amount; for (const { amount: a } of log) { if (way >= 0 && a < edge - 0.15) { n++; way = -1; edge = a; } else if (way <= 0 && a > edge + 0.15) { n++; way = 1; edge = a; } else edge = way >= 0 ? Math.max(edge, a) : Math.min(edge, a); } return n; };
+    const [pour, spit] = [play({ kind: 'rain', amount: 1, temp: 60, wind: 1 }), play({ kind: 'rain', amount: 0.35, temp: 60, wind: 1 })];
+    ok('rain slackens and comes back harder, several times a game', swings(pour.log) >= 5 && pour.news.includes('downpour') && pour.news.includes('slackens'), `${swings(pour.log)} swings`);
+    ok('the field only ever gets muddier, and the more it rains the muddier it gets', pour.log.every((q, i) => !i || q.mud >= pour.log[i - 1].mud) && pour.start.mud < 0.02 && pour.end.mud > 0.6 && spit.end.mud < pour.end.mud * 0.75, `${spit.end.mud.toFixed(2)} < ${pour.end.mud.toFixed(2)}`);
+    ok('and it is said once that it is a mud bath', pour.news.filter((n) => n === 'mudBath').length === 1);
+    const lull = pour.log.reduce((a, b) => (b.amount < a.amount ? b : a));
+    ok('in a lull the ground is still wet', lull.amount < 0.45 && lull.wet > lull.amount, `${lull.amount.toFixed(2)} ${lull.wet.toFixed(2)}`);
+    const deep = play({ kind: 'snow', amount: 1, temp: 20, wind: 1 });
+    ok('snow starts as a dusting and piles up', deep.start.lying < 0.2 && deep.end.lying > 0.75 && deep.log.every((q, i) => !i || q.lying >= deep.log[i - 1].lying), `${deep.start.lying.toFixed(2)} -> ${deep.end.lying.toFixed(2)}`);
+    const whites = deep.log.filter((q) => q.white > 0.9).length;
+    ok('a blizzard has whiteouts in it, and they pass', deep.news.filter((n) => n === 'whiteout').length >= 2 && whites > 15 && whites < deep.log.length * 0.25 && deep.log.some((q) => q.white === 0), `${whites} s of ${deep.log.length}`);
+    ok('light snow and rain have none', [spit, pour, play({ kind: 'snow', amount: 0.4, temp: 20, wind: 1 })].every((r) => r.log.every((q) => !q.white)));
+    const flakes = deep.log.map((q) => q.flake);
+    ok('the flakes get bigger and smaller', Math.max(...flakes) - Math.min(...flakes) > 0.15, `${Math.min(...flakes).toFixed(2)} to ${Math.max(...flakes).toFixed(2)}`);
+    ok('and you can still see thirty yards in the worst of it', Math.exp(-53 * WEATHER.WHITE_AIR) > 0.35, Math.exp(-53 * WEATHER.WHITE_AIR).toFixed(2));
+    const bank = play({ kind: 'fog', amount: 0.9, temp: 50, wind: 0.4 });
+    ok('fog thickens and thins', swings(bank.log) >= 3 && bank.end.kind === 'fog', `${swings(bank.log)} swings`);
+    const lifts = play({ kind: 'fog', amount: 0.9, temp: 50, wind: 0.4, turns: 'out', turnAt: 0.4 });
+    ok('it can lift for good', lifts.end.kind === 'clear' && lifts.news.at(-1) === 'fogOut' && lifts.news.filter((n) => n === 'fogOut').length === 1, lifts.news.join());
+    const rolls = play({ kind: 'clouds', amount: 0.5, temp: 50, wind: 0.8, turns: 'in', turnAt: 0.4, turnBase: 0.9 });
+    ok('and it can roll in on a game that started without any', rolls.start.kind === 'clouds' && rolls.end.kind === 'fog' && rolls.news[0] === 'fogIn' && Math.max(...rolls.log.map((q) => (q.kind === 'fog' ? q.amount : 0))) > 0.5);
+    // Second to second, how thick the air is and how bright the sky is: it may never jump.
+    const leap = (r) => Math.max(...r.log.slice(1).map((q, i) => { const [a, b] = [moodOf(-0.5, r.log[i]), moodOf(-0.5, q)]; return Math.max(Math.abs(a.fog[3] - b.fog[3]) * 40, Math.abs(a.sky[1] - b.sky[1]), Math.abs(a.low[2] - b.low[2]), Math.abs((a.cover || 0) - (b.cover || 0)), Math.abs(a.sunCol[1] - b.sunCol[1]) / 3); }));
+    ok('and none of it ever happens in one go', leap(lifts) < 0.09 && leap(rolls) < 0.09 && leap(pour) < 0.09, [lifts, rolls, pour].map((r) => leap(r).toFixed(3)).join(' '));
+    const kinds = many('SF', 8, 800);
+    ok('some fog lifts, some rolls in, and asking for fog keeps it', kinds.some((x) => x.turns === 'out') && kinds.some((x) => x.turns === 'in') && many('SF', 8, 50).every(() => !forecast('SF', 8, Math.random, 'fog').turns));
+    ok('the booth has something to say about each turn', [...pour.news, ...deep.news, ...bank.news, ...lifts.news, ...rolls.news].every((n) => SKY_CALLS[n]));
     setSky({ kind: 'dome', amount: 0, temp: 70, wind: 0 });
     ok('a dome never changes', stepSky(5, 0.5).length === 0 && sky.amount === 0);
     setSky(FAIR);
     // Whatever it is doing, a receiver thirty yards downfield (about 53 from the camera) can be seen.
-    const through = (kind, gust = 0) => Math.min(...Object.keys(MOODS).filter((m) => m !== 'studio').map((m) => Math.exp(-53 * moodOf(m, { kind, amount: 1, temp: 20 }).fog[3] * (1 + 1.1 * gust))));
+    const through = (kind, gust = 0) => Math.min(...[...Object.keys(MOODS).filter((m) => m !== 'studio'), -1, 0, 0.3, 0.5, 0.6, 0.8, 1].map((m) => Math.exp(-53 * moodOf(m, { kind, amount: 1, temp: 20 }).fog[3] * (1 + 1.1 * gust))));
     const clearest = { rain: through('rain'), fog: through('fog'), snow: through('snow'), whiteout: through('snow', 1) };
     ok('you can always see the play', clearest.rain > 0.5 && clearest.fog > 0.35 && clearest.snow > 0.5 && clearest.whiteout > 0.35, JSON.stringify(clearest));
+    // --- a 4:25 kickoff -----------------------------------------------------------------------------
+    const held = { ...day };
+    for (const late of [0, 1]) {
+      startDay('late', late);
+      const said = [];
+      const at = [];
+      // Twelve minutes of real time, which is a quick game.
+      for (let i = 0; i <= 7200; i++) { const n = stepDay(0.1, i / 7200); if (n) said.push(n); at.push(day.at); }
+      const when = (x) => at.findIndex((q) => q >= x) / 7200;
+      ok(`the sun sets during a 4:25 game in ${late ? 'January' : 'September'}, and it ends in the dark`, at[0] === 0 && when(0.5) > 0.25 && when(0.5) < 0.7 && isDark(at.at(-1)) && at.at(-1) > 0.98, `sets at ${when(0.5).toFixed(2)}, ends ${at.at(-1).toFixed(2)}`);
+      ok('gold, then sunset, then the lights, once each', said.join() === 'golden,sunset,lampsOn', said.join());
+      ok('it never goes back up', at.every((q, i) => !i || q >= at[i - 1]));
+    }
+    const sets = [0, 1].map((l) => { startDay('late', l); return day.sunset; });
+    ok('and it goes down sooner in January', sets[1] < sets[0], sets.join());
+    startDay('early'); ok('a one o\'clock game never sees dusk', sunAt(0) === -1 && sunAt(1) < 0);
+    startDay('night'); ok('a night game starts dark and stays dark', sunAt(0) === 1 && sunAt(1) === 1 && stepDay(1, 1) === null);
+    ok('every slot has a kickoff time', ['early', 'late', 'night'].every((k) => KICKOFFS[k]));
+    Object.assign(day, held);
+    // What reaches a man standing in the shade, and the turf at his feet. Never too dark to play in.
+    const glow = (t, w = null) => { const m = moodOf(t, w); const lamps = m.rim ? 0 : m.sunCol[1] * m.sun[2]; return m.sky[1] + m.fillCol[1] * 0.5 + lamps; };
+    const steps = [...Array(401)].map((_, i) => -1 + i / 200);
+    const skies = [null, { kind: 'clouds', amount: 1 }, { kind: 'rain', amount: 1 }, { kind: 'snow', amount: 1 }, { kind: 'fog', amount: 1 }];
+    const dimmest = Math.min(...skies.flatMap((w) => steps.map((t) => glow(t, w))));
+    ok('there is always enough light to play in, at any hour and in any weather', dimmest > 0.75, dimmest.toFixed(2));
+    // Every hundredth of the way, the colour of things has hardly moved.
+    const flat = (t) => { const m = lightAt(t); return [...m.sunCol.map((q) => q / 3), ...m.fillCol, ...m.sky, ...m.top, ...m.mid, ...m.low, ...m.crowd]; };
+    let jump = 0;
+    for (const t of steps) if (t > -0.99 && !(t > -0.06 && t < 0.01)) { const [p, q] = [flat(t - 0.002), flat(t)]; jump = Math.max(jump, ...q.map((v, i) => Math.abs(v - p[i]))); }
+    ok('and it changes too slowly to catch it at it', jump < 0.04, jump.toFixed(3));
+    const banks = [0, 5, 11, 40, 45, 50, 55];
+    const lit = (t) => banks.filter((b) => lampAt(lightAt(t), b) > 0.5).length;
+    ok('the lamps are off in daylight, come on a bank at a time, and are all on by night', lit(0.3) === 0 && lit(0.58) > 0 && lit(0.58) < banks.length && lit(0.8) === banks.length, [0.3, 0.56, 0.58, 0.6, 0.8].map(lit).join());
     ok('fog belongs to the coast and the valleys', share(many('SF', 3), 'fog') > 0.1 && share(many('DEN', 3), 'fog') < 0.08);
 
     // --- a browser whose voices are ready before the game is ---------------------------------------

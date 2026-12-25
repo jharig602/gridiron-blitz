@@ -1,3 +1,4 @@
+import { nightness } from './world.js';
 import { FIELD, CAM, VIEW_W, STADIUM } from '../tuning.js';
 import { clamp, lerp } from '../core/mathx.js';
 import { uniformFor, lookFor, ballVisual } from '../core/draw.js';
@@ -103,6 +104,18 @@ function createParticles() {
         add({ k: 2, x, y, z: 0.05, vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: r(2, 6.5) * force, g: 20, d: 0.6, t: 0, life: r(0.45, 0.95), size: r(0.025, 0.065), c, a: 1, add: 0, sp: r(-14, 14), rot: r(0, 6) });
       }
     },
+    /** Water jumping out of the grass, or a puff of powder. `way` is where he was going. */
+    splash(x, y, n, force = 1, vx = 0, vy = 0) {
+      const snow = this.ground === 'snow';
+      for (let i = 0; i < n; i++) {
+        const a = r(0, 6.28);
+        const s = r(0.5, 2.6) * force;
+        const v = { x: x + r(-0.2, 0.2), y: y + r(-0.15, 0.15), z: 0.04, vx: Math.cos(a) * s + vx * 0.35, vy: Math.sin(a) * s + vy * 0.35, t: 0, add: 0, rot: r(0, 6) };
+        if (snow) add({ ...v, k: 1, vz: r(0.6, 2.4) * force, g: 1.6, d: 2.2, life: r(0.5, 1.1), size: r(0.1, 0.26) * force, grow: 2, c: [0.9, 0.94, 1], a: 0.3, sp: r(-1, 1) });
+        else add({ ...v, k: 0, vz: r(1.6, 4.6) * force, g: 15, d: 0.4, life: r(0.25, 0.6), size: r(0.02, 0.05), stretch: 1.8, c: [0.78, 0.86, 0.97], a: 0.75, sp: 0 });
+      }
+      if (!snow) add({ k: 11, x, y, z: 0.03, vx: 0, vy: 0, vz: 0, g: 0, d: 0, t: 0, life: 0.45, size: 0.12, grow: 3.4 * force, c: [0.7, 0.78, 0.88], a: 0.4, add: 0, rot: 0, sp: 0 });
+    },
     dust(x, y, n, force = 1, z = 0.1) {
       for (let i = 0; i < n; i++) {
         const a = r(0, 6.28);
@@ -181,6 +194,7 @@ export function createScene(quality) {
   let throwing = { by: null, t: 9 };
   let wasFlight = false;
   const seen = new WeakSet();
+  let groundOf = null;
   let partyT = 0;
   let party = [];
   let flashWas = 0;
@@ -308,7 +322,7 @@ export function createScene(quality) {
       vsprites.set([bv.x, bv.y, 0.02, 0.3, 0, 0, 0, 0.4, 10, 0, 1, 0], n++ * 12);
     }
     return {
-      cam: pb.camera(angle, s), mood: pb.clip.mood || S.mood(state), people, ball: held, sprites: vsprites, spriteCount: n, lines: [pb.clip.losY ?? -99, -99, 0.6, 1],
+      cam: pb.camera(angle, s), mood: pb.clip.mood ?? S.mood(state), people, ball: held, sprites: vsprites, spriteCount: n, lines: [pb.clip.losY ?? -99, -99, 0.6, 1],
       weather: pb.clip.mood ? null : state.sky, time: performance.now() / 1000, crowd: 0.35 + (at.t > pb.clip.mark ? 0.5 : 0), venue: true, posts: [1, 1], ice: mutatorOn('iceField'),
       focus: [ball.dx, ball.dy, 0], shadowSpan: 16, crossed, td, bv, ballState: ball,
     };
@@ -406,8 +420,13 @@ export function createScene(quality) {
 
       const [home, away] = state.matchup;
       state0 = state;
-      R.setVenue(home, away);
+      R.setVenue(home, away, state.sky?.kind === 'dome');
       fx.ground = state.sky?.kind;
+      // A new game is a new field, and a change of hands turns it round.
+      if (state.game !== groundOf) { groundOf = state.game; R.tracks.clear(); }
+      if (!o.entities) R.tracks.flip = state.game.possession === 1;
+      const soft = state.sky?.kind === 'snow' ? 1 : 0.35 + 0.65 * (state.sky?.wet || 0) + 0.35 * (state.sky?.mud || 0);
+      const wet = (state.sky?.wet || 0) > 0.3 || state.sky?.kind === 'snow';
       dressSidelines(state);
       writeSigns(state);
       const cam = o.cam || { type: 'game', x: state.cam.x, y: state.cam.y, shakeX: state.cam.shakeX, shakeY: state.cam.shakeY };
@@ -451,6 +470,24 @@ export function createScene(quality) {
           if (e.onFire) {
             fx.fire(e, dt);
             sprite(e.dx, e.dy, 0.02, 2.3 + Math.sin(simT * 17) * 0.15, [1.6, 0.6, 0.12], 0.5, 13, 1);
+          }
+          if (dt > 0 && !o.entities && e.dz < 0.12) {
+            const v = Math.hypot(e.vx, e.vy);
+            const step = Math.floor(rig.phase * 2);
+            if (e.state === 'down') {
+              // Plowing along on his face.
+              if (v > 0.6) R.tracks.press(e.dx, e.dy, 0.34, 0.5, e.vx, e.vy, Math.min(0.5, dt * 14 * soft));
+              if (v > 2.5 && wet && Math.random() < dt * 34) fx.splash(e.dx, e.dy, 2, 0.8, e.vx, e.vy);
+              if (!rig.lay) { rig.lay = true; R.tracks.press(e.dx, e.dy, 0.4, 0.8, e.vx || 0.1, e.vy || 1, 0.4 * soft); if (wet) fx.splash(e.dx, e.dy, 12, 1.25, e.vx, e.vy); }
+            } else {
+              rig.lay = false;
+              if (v > 0.8 && step !== rig.trod) {
+                rig.trod = step;
+                const side = (step % 2 ? 1 : -1) * 0.13;
+                R.tracks.press(e.dx + (e.vy / v) * side, e.dy - (e.vx / v) * side, 0.075, 0.17, e.vx, e.vy, (0.3 + 0.03 * v) * soft);
+                if (v > 4.5 && wet && visible(cam, e.dx, e.dy)) fx.splash(e.dx, e.dy, 3, 0.6, e.vx, e.vy);
+              }
+            }
           }
           if (live) {
             // Feet landing at a sprint kick the turf up behind them.
@@ -533,6 +570,7 @@ export function createScene(quality) {
       }
 
       if (dt > 0) blowing(state.sky, cam, simT, dt);
+      R.tracks.step(dt, state.sky?.kind === 'snow' ? 0.35 * state.sky.amount : 0);
       fx.step(dt);
       emit(cam);
 
@@ -576,7 +614,7 @@ export function createScene(quality) {
       const there = pb.clip.matchup;
       if (there) state = { ...state, matchup: there };
       if (there && pb.clip.board) R.updateBoard(there, pb.clip.board.score, pb.clip.board.label, 'TOUCHDOWN');
-      R.setVenue(...state.matchup);
+      R.setVenue(...state.matchup, state.sky?.kind === 'dome');
       dressSidelines(state);
       writeSigns(state);
       const v = tapeView(state, pb, s, angle, dt);
@@ -595,6 +633,7 @@ export function createScene(quality) {
     /** What time of day this one is played at. Fixed per matchup, so a game never changes light. */
     mood(state) {
       if (state.venueMood) return state.venueMood;
+      if (state.day) return state.day.at;
       const [h, a] = state.matchup;
       return ['night', 'day', 'night', 'dusk', 'day', 'night'][(h * 7 + a * 3) % 6];
     },
@@ -667,7 +706,7 @@ export function createScene(quality) {
         const x = ((((i * 23.7 - w.drift * (1.2 + (i % 3) * 0.5)) % 90) + 90) % 90) - 45 + FIELD.WIDTH / 2;
         const y = cam.y + 8 + ((i * 17.3) % 62);
         const c = w.kind === 'fog' ? [0.62, 0.66, 0.7] : rain ? [0.5, 0.56, 0.64] : [0.88, 0.91, 0.96];
-        const k = S.mood(state0) === 'night' ? 0.55 : 1;
+        const k = 1 - 0.45 * nightness(S.mood(state0));
         sprite(x, y, 1.6 + (i % 4) * 0.8, 7 + (i % 5) * 1.6, c.map((q) => q * k), thick * (0.6 + 0.4 * Math.sin(i * 2.1 + t * 0.2)), 1, 0, 0.42, 0);
       }
     }

@@ -23,15 +23,30 @@ uniform sampler2DShadow uShadow;
 uniform float uShadowOn;
 uniform vec3 uWx;         // on the people: wet, mud, snow
 vec3 lin(vec3 c) { return c * c * (c * 0.305306011 + 0.682171111) + c * 0.012522878; }
+uniform vec4 uRim;        // the roof the sun goes down behind: how much of it there is, its height
+uniform vec4 uRimBox;     // and where it stands: x0, x1, y0, y1
+// Is the sun over the edge of the stadium, seen from here? This is the shadow that crosses the field.
+float rim(vec3 p) {
+  if (uRim.x <= 0.0) return 1.0;
+  vec2 d = uSun.xy;
+  vec2 e = vec2(d.x > 0.0 ? uRimBox.y : uRimBox.x, d.y > 0.0 ? uRimBox.w : uRimBox.z) - p.xy;
+  vec2 t = e / (abs(d.x) + abs(d.y) < 1e-4 ? vec2(1e-4) : vec2(abs(d.x) < 1e-4 ? 1e-4 : d.x, abs(d.y) < 1e-4 ? 1e-4 : d.y));
+  float s = min(t.x, t.y), top = uRim.y;
+  // Out through the open end there is only the low stand in the way.
+  if (uRim.z > 0.0 && d.y > 0.0 && t.y < t.x) { s = (uRim.w - p.y) / d.y; top = uRim.z; if (s < 0.0) return 1.0; }
+  float z = p.z + s * uSun.z - top;
+  return 1.0 - uRim.x * (1.0 - (s < 0.0 ? 0.0 : smoothstep(-0.55, 0.55, z)));
+}
 float shade(vec3 p, vec3 n) {
-  if (uShadowOn < 0.5) return 1.0;
+  float r = rim(p);
+  if (uShadowOn < 0.5 || r < 0.01) return r;
   vec4 s = uShadowM * vec4(p + n * 0.05, 1.0);
   vec3 q = s.xyz * 0.5 + 0.5;
-  if (q.x < 0.002 || q.x > 0.998 || q.y < 0.002 || q.y > 0.998 || q.z > 1.0) return 1.0;
+  if (q.x < 0.002 || q.x > 0.998 || q.y < 0.002 || q.y > 0.998 || q.z > 1.0) return r;
   float a = 0.0; const float T = 1.0 / 2048.0;
   for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++)
     a += texture(uShadow, vec3(q.xy + vec2(float(i), float(j)) * T * 1.1, q.z - 0.0012));
-  return a / 9.0;
+  return r * a / 9.0;
 }
 vec3 tone(vec3 c) {
   c *= 0.8;
@@ -343,7 +358,8 @@ void main() { vPos = aPos; gl_Position = uVP * vec4(aPos, 1.0); }`;
 
 export const FIELD_FS = `${HEAD}${LIGHT}
 in vec3 vPos; out vec4 o;
-uniform sampler2D uPaint; uniform float uTime; uniform vec4 uLines; uniform vec3 uSurround; uniform float uIce; uniform float uWet; uniform float uSnow; uniform float uShade; uniform float uRain;
+uniform sampler2D uPaint; uniform float uTime; uniform vec4 uLines; uniform vec3 uSurround; uniform float uIce; uniform float uWet; uniform float uSnow; uniform float uShade; uniform float uRain; uniform sampler2D uTrack; uniform vec4 uTrackAt; uniform float uMud; uniform float uWhite; uniform float uDrift;
+float trod(vec2 p) { float y = uTrackAt.w < 0.0 ? 100.0 - p.y : p.y; return texture(uTrack, vec2((p.x - uTrackAt.x) / uTrackAt.z, (y - uTrackAt.y) / abs(uTrackAt.w))).r; }
 float hash(vec2 p) { p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
@@ -370,11 +386,32 @@ void main() {
   float wear = smoothstep(0.52, 0.86, noise(p * 0.4 + 4.0) * 0.6 + noise(p * 1.7) * 0.4) * smoothstep(17.0, 5.0, abs(p.x - 26.66)) * (on ? 1.0 : 0.0);
   g = mix(g, vec3(0.27, 0.235, 0.12) * (1.0 + tex), wear * 0.42);
   if (!on) g = mix(g * 0.72, uSurround, 0.0);
+  // Out past the open end it is a parking lot.
+  g = mix(g, vec3(0.13, 0.135, 0.145), smoothstep(126.0, 128.0, p.y));
   if (uIce > 0.5) g = mix(vec3(0.62, 0.77, 0.86), vec3(0.72, 0.85, 0.93), st) * (0.95 + big * 0.1);
 
+  // The longer it rains the further the mud spreads: out from the middle, a patch at a time, until the
+  // patches meet. The paint goes with it, but never so much that you cannot read a yard line.
+  float soup = 0.0;
+  if (uMud > 0.0 && uIce < 0.5) {
+    float churn = noise(p * 0.2 + 11.0) * 0.46 + noise(p * 0.85 + 3.0) * 0.34 + n1 * 0.2 * a1 + 0.1 * (1.0 - a1);
+    churn += 0.3 * smoothstep(25.0, 5.0, abs(p.x - 26.66)) - 0.12;
+    soup = smoothstep(1.02 - uMud * 0.56, 1.2 - uMud * 0.56, churn) * (on ? 1.0 : 0.6) * smoothstep(114.0, 111.0, p.y);
+    g = mix(g, vec3(0.27, 0.185, 0.095) * (0.82 + 0.36 * n1 + tex * 1.3), soup * 0.88);
+  }
+  // Where they have been. Dry, it is a scuff; wet, it is mud; in snow, it is a hole with a rim to it.
+  float tr = trod(p);
+  vec2 slope = vec2(trod(p + vec2(0.09, 0.0)) - trod(p - vec2(0.09, 0.0)), trod(p + vec2(0.0, 0.09)) - trod(p - vec2(0.0, 0.09)));
+  if (uIce < 0.5) {
+    g = mix(g, vec3(0.2, 0.17, 0.09) * (1.0 + tex), tr * (on ? 0.4 : 0.25) * (1.0 - uSnow));
+    g = mix(g, vec3(0.15, 0.108, 0.06) * (1.0 + tex * 1.4), smoothstep(0.12, 0.75, tr) * min(1.0, uWet * 1.15) * 0.88);
+  }
   g *= 1.0 - 0.3 * uWet;
   // Standing water in the low places, worst where it is chewed up.
   float pud = uWet * smoothstep(0.62, 0.86, noise(p * vec2(0.55, 0.32) + 3.0) * 0.55 + noise(p * 1.3 + 1.7) * 0.3 + n1 * 0.15);
+  // A deep enough hole fills up.
+  pud = max(pud, uWet * uWet * smoothstep(0.55, 0.95, tr) * 0.75);
+  pud = max(pud, uWet * soup * smoothstep(0.5, 0.72, noise(p * vec2(1.1, 0.7) + 21.0)) * 0.42);
   g = mix(g, vec3(0.10, 0.115, 0.08), pud * 0.6);
   float snow = 0.0;
   if (uSnow > 0.0) {
@@ -387,7 +424,11 @@ void main() {
       // Where the game is played it is trodden thin.
       snow *= 1.0 - 0.45 * smoothstep(0.45, 0.8, noise(p * 0.7 + 8.0)) * smoothstep(20.0, 6.0, abs(p.x - 26.66));
     }
-    g = mix(g, vec3(0.80, 0.845, 0.90) * (0.94 + big * 0.08 + tex * 0.35), snow * 0.96);
+    float hole = smoothstep(0.1, 0.8, tr);
+    snow *= 1.0 - 0.86 * hole;
+    // Its near wall is in blue shade and its far one catches the light.
+    float wall = clamp((slope.y * 0.8 + slope.x * 0.5) * 1.4, -1.0, 1.0);
+    g = mix(g, vec3(0.80, 0.845, 0.90) * (0.94 + big * 0.08 + tex * 0.35) * (1.0 + 0.3 * wall) * mix(vec3(1.0), vec3(0.8, 0.88, 1.0), smoothstep(0.02, 0.25, tr)), snow * 0.96);
   }
 
   // --- paint -------------------------------------------------------------------------------
@@ -396,7 +437,7 @@ void main() {
   float grain = 0.93 + tex * 0.65;
   if (on) {
     vec3 tc = t.a > 0.001 ? t.rgb / max(t.a, 0.001) : vec3(1.0);
-    g = mix(g, tc * grain, t.a * 0.93 * (0.94 + tex * 0.2) * (1.0 - snow * 0.62));
+    g = mix(g, tc * grain, t.a * 0.93 * (0.94 + tex * 0.2) * (1.0 - snow * 0.62) * (1.0 - soup * 0.58));
     if (p.y > -0.3 && p.y < 100.3) {
       float five = abs(fract(p.y / 5.0 + 0.5) - 0.5) * 5.0;
       chalk = max(chalk, lineAt(five, 0.075, fw.y));
@@ -413,12 +454,13 @@ void main() {
     chalk = max(chalk, clamp((1.9 - bx) / px + 0.5, 0.0, 1.0));
     chalk = max(chalk, lineAt(bx - 3.6, 0.07, px) * step(p.y, 78.0) * step(22.0, p.y) * 0.7);
   }
-  g = mix(g, vec3(0.93, 0.95, 0.92) * grain, chalk * 0.94);
+  g = mix(g, mix(vec3(0.93, 0.95, 0.92), vec3(0.8, 0.74, 0.64), soup * 0.6) * grain, chalk * (0.94 - 0.3 * soup));
   g = lin(g);
 
   // --- light -------------------------------------------------------------------------------
   vec3 N = normalize(vec3((n2 - 0.5) * 0.25 * a2, (n1 - 0.5) * 0.25 * a1, 1.0));
   if (uIce > 0.5) N = vec3(0.0, 0.0, 1.0);
+  N = normalize(N + vec3(slope * (0.5 * uWet + 0.7 * step(0.01, uSnow)), 0.0) * a1);
   N = normalize(mix(N, vec3(0.0, 0.0, 1.0), pud * 0.9));
   float sh = shade(vPos, vec3(0.0, 0.0, 1.0));
   // Clouds going over the sun: the shadow of one crosses the field every so often.
@@ -440,6 +482,11 @@ void main() {
     // Sheets of it, blowing across the grass.
     float sheet = noise(vec2(p.x * 0.09 + uTime * 0.9, p.y * 0.05 - uTime * 0.25) + noise(p * 0.2) * 0.8);
     c += (uSky * 0.09 + uSunCol * 0.012) * smoothstep(0.52, 0.85, sheet) * uRain;
+  }
+  if (uWhite > 0.0) {
+    // Loose snow running along the ground in ropes.
+    float rope = noise(vec2(p.x * 0.16 + uDrift * 0.42, p.y * 0.9 + noise(p * 0.12) * 5.0)) * 0.6 + noise(vec2(p.x * 0.5 + uDrift * 1.1, p.y * 2.3)) * 0.4;
+    c = mix(c, (uSky * 1.5 + uSunCol * 0.3) * 0.62, smoothstep(0.42, 0.8, rope) * uWhite * 0.6);
   }
   float edge = length((p - vec2(26.66, 50.0)) / vec2(62.0, 98.0));
   c *= 1.0 - 0.32 * smoothstep(0.55, 1.15, edge);
@@ -470,10 +517,14 @@ void main() {
   if (glow > 1.01) { o = vec4(tone(fogged(vCol, vPos)), 1.0) * uAlpha; return; }
   vec3 V = normalize(uEye - vPos);
   float sh = shade(vPos, N);
-  vec3 c = lin(vCol) * (uSunCol * max(0.0, dot(N, uSun)) * sh + uFillCol * max(0.0, dot(N, uFill)) + mix(uGround, uSky, N.z * 0.5 + 0.5));
+  // Rain darkens concrete and puts a shine on it; snow sits on whatever is flat enough to hold it.
+  vec3 alb = lin(vCol) * (1.0 - 0.38 * uWx.x);
+  float flat_ = smoothstep(0.55, 0.85, N.z);
+  alb = mix(alb, vec3(0.74, 0.79, 0.88), flat_ * uWx.z * 0.92);
+  vec3 c = alb * (uSunCol * max(0.0, dot(N, uSun)) * sh + uFillCol * max(0.0, dot(N, uFill)) + mix(uGround, uSky, N.z * 0.5 + 0.5));
   c += uSunCol * pow(max(0.0, dot(N, normalize(uSun + V))), 50.0) * 0.35 * uGloss * sh;
   float fr = pow(1.0 - max(0.0, dot(N, V)), 5.0);
-  c += uSky * fr * uGloss;
+  c += uSky * (fr * uGloss + (0.03 + 0.3 * fr) * uWx.x * flat_);
   o = vec4(tone(fogged(c, vPos)), 1.0) * uAlpha;
 }`;
 
@@ -498,7 +549,7 @@ void main() {
     float dot1 = smoothstep(0.5, 0.2, length(q));
     c *= mix(0.45 + 1.0 * dot1, 0.9, clamp(w * 1.4, 0.0, 1.0));
   }
-  c = uGlow > 0.0 ? c * uGlow : c * (uSunCol * 0.55 + uSky);
+  c = uGlow > 0.0 ? c * uGlow : c * (uSunCol * 0.55 * rim(vPos) + uSky);
   o = vec4(tone(fogged(c, vPos)), 1.0);
 }`;
 
@@ -511,7 +562,7 @@ void main() {
 export const CROWD_VS = `${HEAD}
 in vec3 aPos;                 // x, z in fan space, part: 0 body, 1 head, 2 arm
 in vec4 aFan; in vec4 aLook;  // where + phase; shirt rgb + skin tone
-uniform mat4 uVP; uniform vec3 uEye; uniform float uTime; uniform float uMood; uniform float uAwayMood; uniform vec3 uWx; uniform vec3 uKey; uniform vec4 uFog;
+uniform mat4 uVP; uniform vec3 uEye; uniform float uTime; uniform float uMood; uniform float uAwayMood; uniform vec3 uWx; uniform vec3 uKey; uniform vec3 uKeySun; uniform vec4 uFog; uniform vec3 uSun; uniform vec4 uRim; uniform vec4 uRimBox;
 out vec3 vCol;
 vec3 lin(vec3 c) { return c * c * (c * 0.305306011 + 0.682171111) + c * 0.012522878; }
 void main() {
@@ -548,7 +599,17 @@ void main() {
   c = mix(c, vec3(0.9, 0.93, 0.97), uWx.y * 0.8 * (aPos.z > 1.5 ? 0.0 : aPos.z > 0.5 ? smoothstep(0.78, 0.86, aPos.y) : smoothstep(0.42, 0.6, aPos.y)));
   // A phone light or a flashbulb now and then, more when it is loud.
   float spark = step(0.9988 - mood * 0.0025, fract(ph * 91.7 + floor(uTime * 9.0 + ph * 13.0) * 0.61803));
-  vec3 q = lin(c) * uKey * (0.72 + 0.5 * fract(aFan.w * 5.3));
+  // The low sun picks out whoever it can still reach over the far side of the roof.
+  float lit = 0.0;
+  if (uKeySun.r > 0.0) {
+    vec2 t = (vec2(uSun.x > 0.0 ? uRimBox.y : uRimBox.x, uSun.y > 0.0 ? uRimBox.w : uRimBox.z) - P.xy) / (uSun.xy + vec2(1e-4));
+    float s = min(t.x, t.y), top = uRim.y;
+    if (uRim.z > 0.0 && uSun.y > 0.0 && t.y < t.x) { s = (uRim.w - P.y) / uSun.y; top = uRim.z; }
+    lit = s < 0.0 ? 1.0 - uRim.x : mix(1.0, smoothstep(-1.1, 1.1, P.z + s * uSun.z - top), uRim.x);
+    // Whoever has it behind them is only a bright edge.
+    lit *= smoothstep(-0.75, 0.55, dot(to, normalize(uSun.xy + vec2(1e-4)))) * 0.92 + 0.08;
+  }
+  vec3 q = lin(c) * (uKey + uKeySun * lit) * (0.72 + 0.5 * fract(aFan.w * 5.3));
   if (aPos.z > 0.5 && aPos.z < 1.5) q += spark * vec3(5.0);
   float d = length(P - uEye);
   q = mix(q, uFog.rgb, 1.0 - exp(-d * uFog.a * 1.25));
@@ -568,14 +629,17 @@ in vec3 aPos; uniform mat4 uVP; uniform vec3 uEye; out vec3 vDir;
 void main() { vDir = aPos; vec4 p = uVP * vec4(uEye + aPos * 380.0, 1.0); gl_Position = p; }`;
 
 export const SKY_FS = `${HEAD}
-in vec3 vDir; out vec4 o; uniform vec3 uTop; uniform vec3 uMid; uniform vec3 uLow; uniform float uStars; uniform float uTime; uniform float uCloud; uniform float uCover; uniform float uRoof; uniform float uFlash; uniform float uBolt;
+in vec3 vDir; out vec4 o; uniform vec3 uTop; uniform vec3 uMid; uniform vec3 uLow; uniform float uStars; uniform float uTime; uniform float uCloud; uniform float uCover; uniform float uRoof; uniform float uFlash; uniform float uBolt; uniform vec3 uDisc; uniform vec4 uHalo; uniform float uDusk; uniform vec4 uLand; uniform float uLit; uniform float uHaze; uniform vec3 uFogC; uniform float uFall; uniform float uGust;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+vec3 tone(vec3 c) { c *= 0.8; c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14); return pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)); }
+float sq(float x) { return x * x; }
 float fbm(vec2 p) { float a = 0.0, s = 0.5; for (int i = 0; i < 5; i++) { a += s * noise(p); p = p * 2.03 + 7.1; s *= 0.5; } return a; }
 void main() {
   vec3 d = normalize(vDir);
   float h = max(0.0, d.z);
+  vec3 haze_ = tone(uFogC);
   if (uRoof > 0.5) {
     // Trusses both ways across lit panels, and a bright strip down the middle.
     vec2 r = d.xy / (h + 0.3);
@@ -588,15 +652,125 @@ void main() {
     o = vec4(mix(pan, uLow * 0.8, max(beam * 0.9, rib * 0.35)), 1.0);
     return;
   }
-  vec3 c = mix(uLow, uMid, smoothstep(0.0, 0.16, h));
-  c = mix(c, uTop, smoothstep(0.12, 0.65, h));
+  // How near the sun this bit of sky is, going round: a sunset is on one side of the world.
+  float round_ = 0.5 + 0.5 * dot(normalize(d.xy + vec2(1e-4)), normalize(uDisc.xy + vec2(1e-4)));
+  float west = mix(1.0, 0.34 + 0.66 * round_ * round_, uDusk);
+  vec3 lo = mix(mix(uMid, uLow, 0.45), uLow, west);
+  // Layers of dusty air lying along the horizon, so the colour does not come up in one even wash.
+  float lay = uDusk * (noise(vec2(d.x * 3.0 / (h + 0.4), h * 46.0)) - 0.5) * 0.05;
+  vec3 c = mix(lo, uMid, smoothstep(0.0, mix(0.16, 0.19, uDusk), h + lay));
+  c = mix(c, uTop, smoothstep(mix(0.12, 0.11, uDusk), mix(0.65, 0.5, uDusk), h));
+  float toward = max(0.0, dot(d, normalize(uDisc)));
+  c += uHalo.rgb * uHalo.a * (pow(toward, 9.0) * 0.22 + pow(toward, 60.0) * 0.4 + pow(toward, 500.0) * 0.35);
   vec2 q = d.xy / (h + 0.12);
+  // Once round the horizon with no join in it: straight ahead this is (across, up), like an angle would be.
+  vec2 rd = normalize(d.xy + vec2(1e-5));
   float cl = smoothstep(0.45 - uCover * 0.42, 0.85 - uCover * 0.1, fbm(q * 1.3 + uTime * 0.004));
-  c = mix(c, mix(uLow * 1.25, vec3(0.95), uCloud), cl * smoothstep(0.02, 0.2, h) * (0.25 + 0.5 * uCloud));
-  // Overcast has a grain to it, not a flat gray.
-  c *= 1.0 - uCover * 0.34 * (fbm(q * 0.8 - uTime * 0.006) - 0.35);
-  vec2 s = floor(q * 60.0);
-  c += uStars * step(0.9965, hash(s)) * (1.0 - cl) * smoothstep(0.1, 0.4, h) * (0.3 + 0.5 * hash(s + 3.0));
+  // Long thin bars of it across the sunset, in front of whatever else is up there.
+  float bars = fbm(rd * 5.5 + vec2(uTime * 0.003, h * 44.0 + 4.0) + fbm(q * 0.7) * 0.8);
+  bars = smoothstep(0.47, 0.66, bars) * smoothstep(0.004, 0.03, h) * smoothstep(0.5, 0.16, h) * uDusk * (1.0 - uCover);
+  // Low light gets underneath the clouds and sets fire to them, brightest toward the sun.
+  float near_ = pow(toward, 5.0);
+  vec3 lit_ = mix(uMid * 0.8 + vec3(0.12, 0.02, 0.05), min(vec3(1.0), uHalo.rgb * 1.1 + vec3(0.12, 0.16, 0.16)), 0.25 + 0.75 * near_);
+  vec3 puff = mix(mix(uLow * 1.25, vec3(0.95), uCloud), lit_, uDusk * step(0.001, uHalo.a));
+  c = mix(c, puff, cl * smoothstep(0.012, 0.13, h) * (0.25 + 0.5 * max(uCloud, 0.7 * uDusk)));
+  float under = fbm(rd * 5.5 + vec2(uTime * 0.003, h * 44.0 + 4.35) + fbm(q * 0.7) * 0.8);
+  c = mix(c, mix(uMid * 0.55, lit_, smoothstep(0.42, 0.62, under)), bars * 0.72);
+  // The sun itself, a soft-edged coin, dimmer and redder as it goes.
+  c = mix(c, min(vec3(1.0), uHalo.rgb * 0.45 + 0.62), smoothstep(0.99915, 0.9996, toward) * min(1.0, uHalo.a * 1.8) * (1.0 - cl * 0.6) * (1.0 - bars * 0.55) * step(0.001, uHalo.a));
+  float az0 = atan(d.x, d.y);
+  // Fair-weather cumulus: flat underneath, piled up and bright on top, sailing along with the wind.
+  float fair = uCloud * (1.0 - uDusk) * (1.0 - uLit) * (1.0 - uCover);
+  if (fair > 0.02) {
+    vec2 k = rd * 4.2 + vec2(uTime * 0.0035 + uLand.w, h * 15.0);
+    float body = fbm(k + fbm(k * 2.1) * 0.55), over = fbm(k + vec2(-0.05, 0.3) + fbm(k * 2.1) * 0.55);
+    float m = smoothstep(0.52, 0.62, body) * smoothstep(0.012, 0.035, h) * smoothstep(0.6, 0.2, h);
+    c = mix(c, mix(vec3(0.7, 0.76, 0.84), vec3(1.0, 0.99, 0.97), smoothstep(0.02, 0.16, body - over + 0.05)), m * fair);
+  }
+  // Overcast is a ceiling with weight to it: dark bellies, torn edges, all of it moving.
+  if (uCover > 0.0) {
+    vec2 k = rd * 2.6 + vec2(uTime * 0.006 + uGust * 0.0025, h * 8.0 - uTime * 0.002);
+    float roll = fbm(k + vec2(fbm(k * 1.7 + uTime * 0.01), fbm(k * 1.3 + 5.0)) * 1.1);
+    c *= 1.0 + uCover * (0.55 + 0.45 * uFall) * (roll - 0.52) * 1.7;
+    // Rain hanging in curtains under it, a mile off.
+    float veil = noise(rd * 7.0 - vec2(uTime * 0.012 + uGust * 0.004, 0.0)) * noise(vec2(az0 * 90.0 + h * 26.0, h * 2.5 + uTime * 0.6)) ;
+    c = mix(c, haze_ * 0.85, uFall * smoothstep(0.14, 0.5, veil) * smoothstep(0.2, 0.02, h) * 0.75);
+  }
+  // Stars: a few bright ones that shimmer, and the town's own glow washing them out low down.
+  vec2 sg = vec2(az0 * 95.0, h * 110.0); vec2 sc = floor(sg);
+  float st = step(0.985, hash(sc)) * smoothstep(0.34, 0.0, length(fract(sg) - 0.5 - (vec2(hash(sc + 1.0), hash(sc + 2.0)) - 0.5) * 0.4));
+  c += uStars * st * (1.0 - cl) * smoothstep(0.03, 0.16, h) * (0.35 + 0.65 * hash(sc + 3.0)) * (0.75 + 0.25 * sin(uTime * (1.0 + 3.0 * hash(sc + 4.0)) + hash(sc) * 40.0)) * vec3(0.92, 0.96, 1.0);
+  c += uLit * (1.0 - uHaze) * vec3(0.16, 0.095, 0.05) * (0.3 + 0.7 * uLand.y) * exp(-h * 17.0) * (0.45 + 0.55 * exp(-sq((az0 - 0.2) / 0.5)));
+  if (uStars > 0.2) {
+    // The moon, not quite full, up over the right-hand corner.
+    vec3 mn = normalize(vec3(0.335, 0.93, 0.118)); vec3 mx = normalize(cross(mn, vec3(0.0, 0.0, 1.0))); vec3 my = cross(mx, mn);
+    vec2 mp = vec2(dot(d, mx), dot(d, my)) / 0.0125; float mr = length(mp);
+    float disc = smoothstep(1.0, 0.93, mr) * step(0.0, dot(d, mn));
+    float seas = 0.8 + 0.28 * noise(mp * 2.1 + 4.0) - 0.14 * smoothstep(0.45, 0.62, noise(mp * 1.4 + 9.0));
+    float phase = smoothstep(-0.12, 0.3, mp.x * 0.75 + mp.y * 0.35 + 0.62 * sqrt(max(0.0, 1.0 - mr * mr)));
+    float up = smoothstep(0.35, 0.9, uStars);
+    c = mix(c, vec3(1.0, 0.97, 0.88) * seas * (0.12 + 0.88 * phase), disc * up * (1.0 - cl * 0.5));
+    c += vec3(0.5, 0.56, 0.7) * up * step(0.0, dot(d, mn)) * (0.3 * exp(-max(0.0, mr - 1.0) * 0.55) + 0.1 * exp(-mr * 0.13)) * (1.0 - disc);
+  }
+  // The blimp. It takes a quarter of an hour to get across, and it stays home in bad weather.
+  float calm = (1.0 - smoothstep(0.55, 0.8, uCover)) * (1.0 - smoothstep(0.2, 0.45, uHaze));
+  if (calm > 0.01) {
+    vec2 b = vec2(az0 - 0.3 * sin(uTime * 0.0065 + uLand.w), h - 0.108 - 0.003 * sin(uTime * 0.11)) / 0.03;
+    if (cos(uTime * 0.0065 + uLand.w) < 0.0) b.x = -b.x;                // nose first, whichever way it is going
+    float bw = fwidth(b.x) + 1e-3;
+    float hull = length(b * vec2(1.0, 3.4 + 0.7 * smoothstep(0.0, -1.0, b.x))) - 1.0;
+    float fin = max(abs(b.x + 0.88) - 0.16, abs(b.y) - 0.32 + (b.x + 0.72) * 0.5);
+    float car = max(abs(b.x - 0.12) - 0.17, abs(b.y + 0.33) - 0.05);
+    float day_ = 1.0 - uLit;
+    vec3 skin = mix(vec3(0.2, 0.21, 0.26), mix(vec3(0.86, 0.88, 0.92), lit_, uDusk * 0.6), day_) * (0.62 + 0.55 * smoothstep(-0.3, 0.25, b.y));
+    float strip = step(abs(b.y + 0.02), 0.085) * step(abs(b.x), 0.62);
+    // By day a painted stripe, by night a board of lights with something always going by on it.
+    skin = mix(skin, mix(vec3(0.75, 0.1, 0.1), vec3(1.0, 0.75, 0.25) * (0.35 + 0.65 * step(0.42, hash(floor(vec2(b.x * 16.0 + floor(uTime * 5.0), b.y * 24.0))))), uLit), strip);
+    c = mix(c, vec3(0.1, 0.1, 0.13), smoothstep(bw, -bw, min(fin, car)) * calm);
+    c = mix(c, skin, smoothstep(bw, -bw, hull) * calm);
+    c += vec3(1.0, 0.12, 0.08) * smoothstep(0.12, 0.0, length(b - vec2(-0.95, 0.3))) * step(0.6, fract(uTime * 0.7)) * calm;
+  }
+  // --- what is out there beyond the open end ---------------------------------------------------
+  float e = d.z / max(length(d.xy), 1e-4);
+  if (e < 0.16) {
+    float az = atan(d.x, d.y), sd = uLand.w;
+    float wa = fwidth(az) + 1e-5, we = fwidth(e) + 1e-5;
+    vec3 far_ = mix(mix(lo, vec3(0.33, 0.42, 0.52), 0.5), lo * vec3(0.42, 0.3, 0.4), uDusk);
+    far_ = mix(far_, uLow * 0.55, uLit);
+    vec3 close_ = mix(far_ * vec3(0.62, 0.64, 0.66), uLow * 0.24 + vec3(0.004, 0.006, 0.012), max(uLit, uDusk * 0.6));
+    far_ = mix(far_, lo, 0.25 + 0.6 * uHaze); close_ = mix(close_, lo, uHaze * 0.72);
+    float rg = uLand.x * (0.012 + 0.115 * pow(noise(vec2(az * 3.1 + sd, sd)) * 0.7 + noise(vec2(az * 11.0 + sd, 3.0)) * 0.22 + noise(vec2(az * 41.0, sd)) * 0.08, 1.35));
+    c = mix(c, far_, smoothstep(we, -we, e - rg));
+    // Two rows of buildings, thickest a little right of the middle of the field.
+    for (int L = 0; L < 2; L++) {
+      float n = L == 0 ? 46.0 : 31.0, x = az * n + sd * 3.0 + float(L) * 17.0, id = floor(x), fx = fract(x);
+      float r1 = hash(vec2(id, sd + float(L))), r2 = hash(vec2(id + 7.0, sd));
+      float town = exp(-sq((az - 0.17 - 0.12 * float(L)) / 0.3)) * 0.85 + 0.15 + 0.3 * exp(-sq((az + 0.36) / 0.12));
+      float hh = uLand.y * town * (0.012 + 0.088 * r1 * r1) * (L == 0 ? 1.0 : 0.72);
+      float wide = 0.72 + 0.28 * r2;
+      // A step near the top, and now and then a mast.
+      float top = hh * (abs(fx - 0.5) < 0.22 ? 1.0 : r2 > 0.45 ? 0.86 : 1.0);
+      top = max(top, r1 > 0.86 && abs(fx - 0.5) < 0.02 ? hh * 1.35 : 0.0);
+      float in_ = smoothstep(we, -we, e - top) * smoothstep(wa * n, -wa * n, abs(fx - 0.5) - wide * 0.5);
+      vec3 bc = mix(far_, close_, L == 0 ? 0.55 : 1.0) * (0.9 + 0.2 * r2);
+      // Windows, more of them as it gets dark. They dim out rather than crawl when they are tiny.
+      vec2 gw = vec2(fx * (5.0 + floor(r2 * 4.0)), e * 330.0);
+      vec2 gc = floor(gw), gf = abs(fract(gw) - 0.5);
+      float on_ = step(hash(gc + id * 3.1 + sd), 0.42) * step(hash(vec2(id, gc.y)), 0.85) * step(gf.x, 0.3) * step(gf.y, 0.32);
+      float sharp = clamp(1.6 - we * 330.0, 0.0, 1.0);
+      vec3 wc = mix(vec3(1.0, 0.78, 0.42), vec3(0.8, 0.9, 1.0), step(0.75, hash(gc + 9.0)));
+      bc += wc * mix(0.11, on_, sharp) * smoothstep(0.15, 0.75, uLit + uDusk * 0.12) * (1.0 - uHaze * 0.6) * (L == 0 ? 0.55 : 0.8);
+      // The red light on top of the tall ones.
+      bc += vec3(1.0, 0.08, 0.05) * step(hh * 0.965, e) * step(0.7, r1) * step(abs(fx - 0.5), 0.05) * uLit * (0.4 + 0.6 * step(0.5, fract(uTime * 0.5 + r2)));
+      c = mix(c, bc, in_);
+    }
+    float tr = uLand.z * (0.009 + 0.012 * noise(vec2(az * 34.0 + sd, 1.0)) + 0.006 * noise(vec2(az * 150.0, sd))) + 0.004;
+    c = mix(c, close_ * vec3(0.8, 0.95, 0.75), smoothstep(we, -we, e - tr));
+    // Seen from up high there is town between here and the horizon, going off into the haze.
+    c = mix(c, mix(close_ * vec3(0.85, 0.95, 0.85), lo, 0.12 + 0.3 * smoothstep(-0.12, 0.0, e)) * (0.88 + 0.24 * noise(rd * 60.0 + vec2(0.0, 6.0 / min(e, -0.01)))), smoothstep(0.002, -0.012, e));
+  }
+  // Whatever is in the air is between you and all of that.
+  c = mix(c, haze_, clamp(uHaze * 1.1 - 0.1, 0.0, 1.0) * mix(smoothstep(0.36, 0.0, h), 1.0, 0.55 * uHaze * uHaze));
   if (uFlash > 0.02) {
     // The bolt: one crooked line down the sky, and the cloud lit up around it.
     float az = atan(d.x, d.y) - uBolt; az = atan(sin(az), cos(az));
@@ -636,6 +810,7 @@ void main() {
   else if (k == 2) a = step(max(abs(vUv.x), abs(vUv.y)), 0.85);                  // a chip or a scrap of paper
   else if (k == 3) a = pow(max(0.0, 1.0 - abs(vUv.x)), 2.0) * smoothstep(1.0, 0.7, abs(vUv.y)); // streak
   else if (k == 4) { float c = max(0.0, 1.0 - r); a = c * c + 0.6 * max(0.0, 1.0 - abs(vUv.y) * 18.0) * c + 0.4 * max(0.0, 1.0 - abs(vUv.x) * 18.0) * c; } // a floodlight
+  else if (k == 5) { float w = mix(0.95, 0.16, vUv.y * 0.5 + 0.5); a = pow(max(0.0, 1.0 - abs(vUv.x) / w), 1.6) * smoothstep(-1.0, 0.1, vUv.y) * smoothstep(1.0, 0.92, vUv.y); a *= 0.62 + 0.76 * noise(vec2(vUv.x * 5.0 + uTime * 0.2, vUv.y * 9.0 + uTime * 1.6)); } // a floodlight's beam, in wet air
   else if (k == 10) a = smoothstep(1.0, 0.15, r);                                // shadow blob
   else if (k == 11) a = smoothstep(0.7, 0.86, r) * smoothstep(1.0, 0.9, r);      // ring
   else if (k == 12) { float an = atan(vUv.y, vUv.x); a = smoothstep(0.74, 0.8, r) * smoothstep(0.96, 0.9, r) * step(0.35, fract(an * 0.9549 + uTime * 0.35)); a += 0.22 * smoothstep(0.96, 0.0, r); } // your man
@@ -647,7 +822,7 @@ void main() {
 /** Rain and snow. No buffers: every drop works out where it is from its own number and the clock. */
 export const FALL_VS = `${HEAD}
 in vec2 aPos; uniform mat4 uVP; uniform vec3 uEye; uniform vec3 uRight; uniform vec3 uUp; uniform vec3 uAt; uniform vec3 uBox;
-uniform float uTime; uniform float uSnowy; uniform float uBlow; uniform float uDrift;
+uniform float uTime; uniform float uSnowy; uniform float uBlow; uniform float uDrift; uniform float uFell; uniform float uFlake; uniform float uWhite;
 out vec2 vUv; out float vA;
 float h1(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
 void main() {
@@ -655,7 +830,7 @@ void main() {
   vec3 r = vec3(h1(i), h1(i + 0.37), h1(i + 0.71));
   float sp = uSnowy > 0.5 ? 1.5 + r.x * 1.3 : 21.0 + r.y * 6.0;
   vec3 v = vec3(-uBlow, 0.0, -sp);
-  vec3 P = r * uBox + vec3(-uDrift, 0.0, -sp * uTime);
+  vec3 P = r * uBox + vec3(-uDrift * (uSnowy > 0.5 ? 0.75 + 0.5 * r.y : 1.0), 0.0, -sp * (uSnowy > 0.5 ? uFell : uTime));
   if (uSnowy > 0.5) P.xy += vec2(sin(uTime * (0.6 + r.y) + i), cos(uTime * (0.5 + r.z) + i * 1.7)) * 0.5;
   vec3 lo = uAt - vec3(uBox.xy * 0.5, 0.0);
   P = lo + mod(P - lo, uBox);
@@ -663,8 +838,13 @@ void main() {
   vA = smoothstep(1.5, 4.0, d) * smoothstep(40.0, 24.0, d) * (uSnowy > 0.5 ? 0.85 : 0.5);
   vUv = aPos;
   if (uSnowy > 0.5) {
-    float s = 0.026 + 0.022 * r.z;
-    P += (uRight * aPos.x + uUp * aPos.y) * s;
+    // Powder or feathers, and a few in any fall are twice the size of the rest.
+    float s = mix(0.013, 0.044, uFlake) * (0.65 + 0.7 * r.z + 0.9 * step(0.93, r.x));
+    // Big ones tumble; in a whiteout they are streaks going by.
+    float t = uTime * (1.0 + 2.0 * r.x) + i, sq_ = 1.0 - 0.45 * uFlake * abs(sin(t));
+    vec3 side = uRight * cos(t * 0.6) + uUp * sin(t * 0.6), tall = uUp * cos(t * 0.6) - uRight * sin(t * 0.6);
+    vec3 go = normalize(vec3(-uBlow * 1.8, 0.0, -sp));
+    P += mix(side * aPos.x * sq_ + tall * aPos.y, uUp * aPos.x * 0.6 + go * aPos.y * 6.0, smoothstep(0.1, 0.8, uWhite)) * s;
   } else {
     P += uRight * aPos.x * 0.013 * (1.0 + d * 0.04) + normalize(v) * aPos.y * 0.36;
   }

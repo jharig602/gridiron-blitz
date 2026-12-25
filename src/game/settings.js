@@ -60,7 +60,8 @@ export const CREW_CHOICES = [
 
 /** When it is played. PRIMETIME is the works: lights, the opening, and the big-game crew. */
 export const LIGHTS = [
-  { id: 'auto', name: 'AS SCHEDULED', blurb: 'Day, dusk or night. The big games go to primetime' },
+  { id: 'auto', name: 'AS SCHEDULED', blurb: 'One o\'clock, 4:25 or at night. The big games go to primetime' },
+  { id: 'late', name: 'ALWAYS 4:25', blurb: 'Kick off in the sun, watch it set, finish under the lights' },
   { id: 'day', name: 'ALWAYS DAY', blurb: 'One o\'clock kickoffs, every time' },
   { id: 'night', name: 'ALWAYS NIGHT', blurb: 'Under the lights, every time' },
   { id: 'primetime', name: 'PRIMETIME', blurb: 'Every game gets the big-game treatment' },

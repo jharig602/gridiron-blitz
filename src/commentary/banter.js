@@ -211,7 +211,8 @@ const TOPICS = {
   weather(x) {
     const w = onAir.sky;
     if (!w) return null;
-    const pools = [w.kind];
+    // Thin fog is not worth pretending about, and a drizzle is not a downpour.
+    const pools = [w.kind === 'fog' && w.amount < 0.35 ? 'clouds' : w.kind === 'rain' && w.amount < 0.3 ? 'drizzle' : w.kind];
     if (w.kind !== 'dome') {
       if (w.temp <= 36) pools.push('cold');
       if (w.temp >= 85 && w.kind !== 'rain') pools.push('heat');

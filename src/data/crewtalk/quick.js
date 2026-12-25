@@ -67,4 +67,7 @@ export default {
   onFire: { answer: [any('You know who is ON FIRE? The center. Nobody ever says it.')] },
   recover: { lines: [any('{P} has it! {T} ball! Whew!', 'Got it! {P}! Bottom of the pile!')], answer: [any('That is the warmest place on a football field, the bottom of a pile.')] },
   closeGame: { lines: [any('{SC}! I am talking faster! I did not know I could!')], answer: [any('These are the ones the line wins, Dee. Late. Tired. Leaning.')] },
+  golden: { lines: [any('Sun is dropping! Shadows, sixty yards long! Tick, tick, tick!')], answer: [any('Look at the shadow on that left tackle. It goes all the way to the parking lot.')] },
+  sunset: { lines: [any('Sun! Down! Gone! Pretty! Moving on!')], answer: [any('It is a big, wide, beautiful thing, Dee. It reminds me of a right guard.')] },
+  lampsOn: { lines: [any('Lights! Bank one! Bank two! Bank three! Go!')], answer: [any('Somebody had to run all that cable. Big fella, I bet.')] },
 };

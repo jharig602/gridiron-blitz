@@ -67,4 +67,7 @@ export default {
   onFire: { answer: [any('Do not pour water on it, that is a grease fire!')] },
   recover: { lines: [any('{P} has got it, neighbors. Hugging it like a found dog.')], answer: [any('I was in a pile like that at a buffet once.')] },
   closeGame: { lines: [any('{SC}, neighbors. Go wake up Grandpa.')], answer: [any('I am so nervous I could invent something.')] },
+  golden: { lines: [any('It is getting on toward porch time, neighbors.')], answer: [any('That is about when my chickens go in. The ones that come back.')] },
+  sunset: { lines: [any('Well, there she goes, neighbors, down behind the hill. Pretty as a quilt.')], answer: [any('I tried to follow the sun home once. I ran out of gas in Ohio.')] },
+  lampsOn: { lines: [any('Somebody found the porch light, neighbors.')], answer: [any('Every moth in the county just looked up.')] },
 };

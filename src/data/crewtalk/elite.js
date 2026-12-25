@@ -68,4 +68,7 @@ export default {
   onFire: { lines: [any('{P} is ON FIRE... and there is nothing anybody can do about it.')], answer: [any('There is no coverage for that. You just wait for it to end.')] },
   recover: { lines: [any('Bodies everywhere... and {P} has it. {T} ball.')], answer: [any('Practice habits. He was the only one who did not try to pick it up.')] },
   closeGame: { lines: [any('{SC}. This is what the lights are for.')], answer: [any('One mistake decides this. Neither quarterback has made it yet.')] },
+  golden: { lines: [any('The light goes long... and so do the shadows.')], answer: [any('Watch the receivers at that end. They are going to lose one in the sun.')] },
+  sunset: { lines: [any('The sun goes down... and nobody in this building is looking at it.')], answer: [any('It drops eight degrees in the next half hour. The ball will feel different.')] },
+  lampsOn: { lines: [any('And now... the lights.')], answer: [any('This is what they play for. You could see them stand up a little straighter.')] },
 };

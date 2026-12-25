@@ -271,7 +271,7 @@ export function setCrowdLevel(v) {
   crowdGain.gain.cancelScheduledValues(t);
   crowdGain.gain.setTargetAtTime(crowdBase, t, 0.45);
   // Loud is not only more of it: people start yelling, and it gets brighter.
-  crowdTone?.frequency.setTargetAtTime(480 + clamp01(v) * 620, t, 0.5);
+  crowdTone?.frequency.setTargetAtTime((480 + clamp01(v) * 620) * hush, t, 0.5);
 }
 
 /** The network theme: eight notes of brass over a drum, for a game somebody made a graphic for. */
@@ -328,11 +328,13 @@ export function roar(amount = 1) {
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 let skyBed = null;
+let hush = 1;                // snow on the ground, and on ten thousand hats, swallows the top of a crowd
 /**
  * Rain, or wind over the rim of the bowl. Three layers that `weatherNow` keeps moving: the hiss of the
  * drops, the drumming of a downpour on ten thousand seats, and the wind.
  */
 export function setWeather(kind, amount = 0, wind = 1) {
+  hush = kind === 'snow' ? 0.7 : 1;
   if (skyBed) { for (const n of skyBed.nodes) { try { n.stop(); } catch { /* it had already ended */ } } skyBed = null; }
   if (!ready) { pendingSky = [kind, amount, wind]; return; }
   pendingSky = null;
@@ -352,8 +354,8 @@ export function setWeather(kind, amount = 0, wind = 1) {
     return { src, f, g };
   };
   const rain = kind === 'rain';
-  skyBed = { kind, wind: layer('bandpass', 320, 2.4), hiss: rain ? layer('highpass', 2700, 0.3) : null, drum: rain ? layer('bandpass', 620, 0.5) : null };
-  skyBed.nodes = [skyBed.wind, skyBed.hiss, skyBed.drum].filter(Boolean).map((l) => l.src);
+  skyBed = { kind, wind: layer('bandpass', 320, 2.4), hiss: rain ? layer('highpass', 2700, 0.3) : null, drum: rain ? layer('bandpass', 620, 0.5) : null, whistle: layer('bandpass', 1100, 16), drip: rain ? layer('bandpass', 2100, 9) : null };
+  skyBed.nodes = [skyBed.wind, skyBed.hiss, skyBed.drum, skyBed.whistle, skyBed.drip].filter(Boolean).map((l) => l.src);
   weatherNow(amount, 0, wind);
 }
 
@@ -365,8 +367,44 @@ export function weatherNow(amount, gust, wind = 1) {
   const falling = skyBed.kind === 'snow' ? amount : 0;
   to(skyBed.wind.g.gain, 0.012 * wind + 0.02 * falling + 0.07 * gust);
   to(skyBed.wind.f.frequency, 260 + 330 * gust + 60 * Math.sin(t * 0.7));
+  // A real gust finds the edge of the roof and sings on it.
+  to(skyBed.whistle.g.gain, 0.0001 + 0.05 * Math.max(0, gust - 0.35) * wind, 0.9);
+  to(skyBed.whistle.f.frequency, 760 + 720 * gust + 90 * Math.sin(t * 1.3), 0.7);
+  // As it lets up you hear it running off things: single fat drops.
+  if (skyBed.drip) { to(skyBed.drip.g.gain, Math.random() < 0.6 ? 0.03 * (1 - amount) : 0.0001, 0.03); skyBed.drip.f.frequency.setValueAtTime(1500 + Math.random() * 1500, t); }
   if (skyBed.hiss) to(skyBed.hiss.g.gain, (0.008 + 0.034 * amount) * (1 + 0.6 * gust));
   if (skyBed.drum) to(skyBed.drum.g.gain, 0.045 * amount * amount * (1 + 0.8 * gust));
+}
+
+/** The floodlights: one heavy switch after another round the rim, and a hum that settles. */
+export function lampsOn() {
+  if (!ready || muted) return;
+  const t = ctx.currentTime + 0.02;
+  for (let i = 0; i < 5; i++) {
+    const at = t + i * 0.62;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'square';
+    o.frequency.setValueAtTime(92 - i * 5, at);
+    o.frequency.exponentialRampToValueAtTime(38, at + 0.12);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(0.1, at + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + 0.3);
+    o.connect(g).connect(master);
+    o.start(at);
+    o.stop(at + 0.35);
+  }
+  for (const [f, v] of [[120, 0.016], [240, 0.008]]) {
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(v, t + 2);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 7);
+    o.connect(g).connect(master);
+    o.start(t);
+    o.stop(t + 7.2);
+  }
 }
 
 /** Thunder: a crack if it is close, then a long roll going away. */

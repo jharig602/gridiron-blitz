@@ -254,4 +254,4 @@ for (const c of CREWS) {
 export const crewById = (id) => CREWS.find((c) => c.id === id) || CREWS[0];
 
 /** Who is on the air, and whether it is dark out. Everything that names an announcer reads this. */
-export const onAir = { crew: CREWS[0], night: false, sky: null };
+export const onAir = { crew: CREWS[0], night: false, sky: null, day: null };
