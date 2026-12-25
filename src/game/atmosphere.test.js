@@ -71,16 +71,19 @@ export async function runAtmosphereTest() {
     const seen = [];
     const flashes = [];
     let booms = 0;
+    let soaked = 0;
     let dark = true;
     const mins = 14;
     for (let i = 0; i < mins * 60 * 30; i++) {
       booms += stepSky(1 / 30, i / (mins * 60 * 30)).length;
+      soaked = Math.max(soaked, storm.wet);
       if (i % 900 === 0) seen.push(storm.amount);
       if (storm.flash > 0.12 && dark) flashes.push(i / 30);
       dark = storm.flash <= 0.12;
     }
     ok('a storm builds and lets up', Math.max(...seen) - Math.min(...seen) > 0.25, seen.map((x) => x.toFixed(2)).join(' '));
-    ok('it leaves the ground wet and the men muddy', storm.wet > 0.5 && storm.mud > 0.3, `${storm.wet.toFixed(2)} ${storm.mud.toFixed(2)}`);
+    // It may end in a light spell, and the ground dries a little in one, so ask how wet it got.
+    ok('it leaves the ground wet and the men muddy', soaked > 0.6 && storm.wet > 0.25 && storm.mud > 0.3, `${soaked.toFixed(2)} ${storm.wet.toFixed(2)} ${storm.mud.toFixed(2)}`);
     const worst = Math.max(...flashes.map((t) => flashes.filter((u) => u >= t && u < t + 1).length));
     ok('there is lightning, and the thunder comes after it', booms > 5 && booms >= flashes.length / 2 - 1, `${booms} in ${mins} minutes`);
     ok('it is never a strobe: two flickers in a second at the most, and long gaps', worst <= 2 && flashes.every((t, i) => !i || t - flashes[i - 1] < 0.5 || t - flashes[i - 1] > 7), `${worst}`);
