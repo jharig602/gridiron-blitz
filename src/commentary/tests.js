@@ -4,8 +4,8 @@ import { buildPostgame } from './postgame.js';
 import { tickClock } from '../game/playstate.js';
 import { detectStories, hasStory } from './narrative.js';
 import { scorePlay, stakesLift } from './importance.js';
-import { situation, createMemory } from './memory.js';
-import { callbackSuits } from './planner.js';
+import { situation, createMemory, playerMem } from './memory.js';
+import { callbackSuits, planPostPlay } from './planner.js';
 import { COMMENTARY } from '../tuning.js';
 import { feed, sample, setCrude, seatCrew } from '../game/announcer.js';
 import { CALLS, FLOW } from '../data/calls.js';
@@ -73,6 +73,7 @@ function playThrough(brain, g, opts) {
 const SEASON_TAGS = [
   'blitzBowl', 'playoffGame', 'lastWeek', 'hotStreak', 'coldStreak', 'topOfTable',
   'onTheBubble', 'rookie', 'titleDrought', 'dynasty', 'ownsThem', 'winlessInSeries', 'lastMeeting',
+  'recordBroken', 'recordClimb', 'recordWatch', 'milestone', 'lastSeason', 'veteran',
 ];
 
 /**
@@ -483,6 +484,34 @@ export function runCommentaryTests() {
     check('14. …nor over somebody else\'s run', !told({ runner: fakePlayer('RB', 0) }));
     check('14. …and a career from before rookies had names still works', !told({}, {}));
 
+    // THE RECORD BOOK. The brain counts today on top of what he came in with, and each mark falls once.
+    {
+      const b2 = createCommentary(() => {});
+      const old = fakePlayer('RB', 0);
+      const mark = (o) => ({ first: old.name.first, last: old.name.last, role: 'RB', cat: 'ry', say: 'rushing yards', one: 'rushing yard', kind: 'career', rank: 1, have: 1000, goal: 1015, who: 'Ox Brannigan', since: 1941, need: 16, ...o });
+      const start = (reach, hands = []) => { b2.reset(); b2.setSeason(fakeSeason({ week: 1, home: { reach, hands } })); };
+      const sum = (yards) => ({ yards, turnover: false, runner: old, tacklers: [] });
+      const seen = (s) => detectStories(b2.mem, g, s).map((x) => x.tag);
+      start([mark()]);
+      const did = playerMem(b2.mem, old);
+      const go = (yards) => { did.rushYards += yards; return b2.checkMarks(sum(yards)); };
+      const near = go(10);
+      check('14. somebody six yards from a record is being watched', near && !near.fell && near.need === 6, near?.need);
+      const fell = go(9);
+      check('14. passing it breaks it', fell?.fell && fell.v === 1019, fell?.v);
+      check('14. …and the game is told once, for the screen', !!b2.takeRecord() && !b2.takeRecord());
+      check('14. …and it cannot be broken twice', !go(12)?.fell);
+      check('14. a broken record is the story', seen({ ...sum(9), mark: fell }).includes('recordBroken'));
+      const quiet = planPostPlay({ ...sum(1), offense: 0, playType: 'run', result: 'tackle', mark: fell }, b2.mem, detectStories(b2.mem, g, { ...sum(1), offense: 0, mark: fell }), {}, 0);
+      check('14. …and is never left unsaid, however short the run', quiet?.leadStory === 'recordBroken', quiet?.leadStory);
+      start([mark({ kind: 'round', rank: 50, round: 1016, goal: 1015, who: null })]);
+      playerMem(b2.mem, old).rushYards = 40;
+      const round = b2.checkMarks(sum(40));
+      check('14. a round number is a milestone, not a record', seen({ ...sum(40), mark: round }).includes('milestone') && !seen({ ...sum(40), mark: round }).includes('recordBroken'));
+      start([], [{ first: old.name.first, last: old.name.last, seasons: 14, age: 36, leaving: true, line: '90 career touchdowns' }]);
+      check('14. a man in his last year is talked about when he does something', seen(sum(12)).includes('lastSeason') && !seen(sum(1)).includes('lastSeason'));
+    }
+
     // Every season tag must have somewhere to go, or the booth detects a story it cannot tell.
     const banked = new Set([...COLOUR, ...ADULT_COLOUR].flatMap((t) => t.tags || []));
     const orphans = SEASON_TAGS.filter((t) => !banked.has(t));
@@ -828,6 +857,8 @@ export function runGrammarTest(samplesPerFamily = 400) {
     // Season slots. A record and a year cannot go through {N} — see the note in generator.js.
     '{REC}': '9-3', '{YR}': '2028', '{ROUND}': 'The semi-final',
     '{COLLEGE}': 'Perry Tech',
+    '{WHAT}': 'rushing yards', '{WHO}': 'Ox Brannigan', '{SCOPE}': 'career', '{COUNT}': '12,000', '{NEED}': 'nine', '{PLACE}': 'second',
+    '{SEASONS}': 'fourteen', '{AGE}': '36', '{LINE}': '90 career touchdowns',
   };
   const fillTest = (s) => s
     .replace(/\{[A-Z0-9]+\}/g, (m) => SUBS[m] ?? `«${m}»`);

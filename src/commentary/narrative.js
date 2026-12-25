@@ -349,11 +349,13 @@ function seasonStories(mem, sit, season) {
     // A drought only exists if there was ever a title. Never having won one is a different thing
     // and is deliberately not called a drought.
     if (info.drought != null && info.drought >= 4) {
-      out.push(story('titleDrought', heat(Math.min(0.75, 0.35 + info.drought * 0.05)), {
+      // Sixty years is a bigger story than six, but most clubs are waiting for something.
+      out.push(story('titleDrought', heat(Math.min(0.75, 0.4 + info.drought * 0.007)), {
         team: side, data: { years: info.drought, lastTitle: info.lastTitle },
       }));
     }
-    if (info.titles >= 2) {
+    // Plenty of clubs have won it twice since the twenties. A dynasty is two of them you can remember.
+    if ((info.lately ?? info.titles) >= 2) {
       out.push(story('dynasty', heat(0.55), { team: side, data: { titles: info.titles } }));
     }
   }
@@ -403,6 +405,33 @@ function rookieStories(season, summary) {
   return out;
 }
 
+/**
+ * The record book, and the old men in it. A mark falling comes from the brain, which has just seen it fall
+ * (`checkMarks`); the rest is about whoever made this play.
+ */
+function bookStories(season, summary) {
+  if (!season?.active || !summary) return [];
+  const out = [];
+  const m = summary.mark;
+  if (m) {
+    const data = { count: m.v, need: m.need, what: m.need === 1 ? m.one : m.say, who: m.who, year: m.since, place: m.rank, scope: { career: 'career', season: 'single-season', game: 'single-game' }[m.kind] };
+    if (m.fell && m.round) out.push(story('milestone', 0.95, { player: m.player, team: m.player.team, data: { ...data, count: m.round, what: m.say } }));
+    else if (m.fell && m.rank === 1) out.push(story('recordBroken', 1, { player: m.player, team: m.player.team, data }));
+    else if (m.fell) out.push(story('recordClimb', 0.9, { player: m.player, team: m.player.team, data }));
+    else out.push(story('recordWatch', 0.72, { player: m.player, team: m.player.team, data }));
+  }
+  if (summary.yards <= 3 && !summary.sacker && !summary.intercepter) return out;
+  if (summary.turnover && !summary.intercepter) return out;
+  const men = summary.intercepter ? [summary.intercepter] : summary.sacker ? [summary.sacker] : [summary.receiver, summary.runner, summary.passer].filter(Boolean);
+  for (const p of men) {
+    const h = (season[p.team ? 'away' : 'home'].hands || []).find((x) => x.last === p.name?.last && x.first === p.name?.first);
+    if (!h) continue;
+    out.push(story(h.leaving ? 'lastSeason' : 'veteran', h.leaving ? 0.7 : 0.5, { player: p, team: p.team, data: { seasons: h.seasons, age: h.age, line: h.line } }));
+    break;
+  }
+  return out;
+}
+
 const DETECTORS = [
   comeback, collapse, scoreShape, momentum,
   quarterbackStories, receiverStories, runnerStories, defenderStories,
@@ -432,6 +461,7 @@ export function detectStories(mem, g, summary = null) {
   // this contributes nothing outside a career.
   out.push(...seasonStories(mem, sit, mem.season));
   out.push(...rookieStories(mem.season, summary));
+  out.push(...bookStories(mem.season, summary));
 
   out.sort((a, b) => b.heat - a.heat);
   return out;

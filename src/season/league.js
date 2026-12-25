@@ -368,6 +368,7 @@ export function expand(league) {
     league.records.push(newRecord(i));
   }
   league.teamsNow = had;
+  league.joined = league.year + 1;
   return league;
 }
 

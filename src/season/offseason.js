@@ -7,6 +7,7 @@ import { overallOf } from '../data/ratings.js';
 import { salaryFor, capUsed, capRoom, PHASE, buildSchedule, isUserTeam, forceDerby, seedFreeAgents } from './league.js';
 import { adopt, weakestSlot, cutDown } from './surgery.js';
 import { readyDraft, pickValue, movePicks } from './draft.js';
+import { farewell, openingDay, readyBook, remember } from './book.js';
 
 export { adopt, weakestSlot };
 export { createDraft, onTheClock, makePick, runCpuPicks } from './draft.js';
@@ -66,12 +67,16 @@ export function ageLeague(league) {
         p.overall = overallOf(p);
       }
 
-      if (retires(p, rnd)) {
-        retired.push({ team: roster.teamIndex, name: `${p.name.first} ${p.name.last}`, age: p.age, overall: p.overall, role: p.role });
+      if (retires(p, rnd) || p.last) {
+        retired.push({ team: roster.teamIndex, name: `${p.name.first} ${p.name.last}`, age: p.age, overall: p.overall, role: p.role, man: farewell(league, p, roster.teamIndex) });
         roster.players = roster.players.filter((x) => x !== p);
       }
     }
   }
+
+  // This spring's leavers, for the screen, and the few who will be talked about after it.
+  league.gone = retired.map((r) => r.man);
+  remember(league, league.gone);
 
   // Rebuilt here, not by the caller: a roster whose player list changed and whose depth chart did
   // not will field a retired player on the next snap.
@@ -326,11 +331,17 @@ export function startNextSeason(league) {
   // Free agents nobody wanted retire rather than lingering across decades.
   // They age while they wait, too: a market that never got older held six hundred men by year twenty.
   for (const p of league.freeAgents) p.age++;
-  league.freeAgents = league.freeAgents.filter((p) => p.overall >= 60 && p.age < SEASON.RETIRE_AGE)
+  const stay = league.freeAgents.filter((p) => p.overall >= 60 && p.age < SEASON.RETIRE_AGE)
     .sort((a, b) => b.overall - a.overall).slice(0, SEASON.MARKET_MAX);
+  // Nobody rang. That is how most careers end, and some of those were good ones.
+  remember(league, league.freeAgents.filter((p) => !stay.includes(p) && p.log?.length).map((p) => farewell(league, p, null)));
+  league.freeAgents = stay;
+  delete league.gone;
   // And the market is never bare: it is where you go when three men at one position are hurt.
   const short = SEASON.OPENING_FREE_AGENTS - league.freeAgents.length;
   if (short > 0) league.freeAgents.push(...seedFreeAgents(league.year, short));
   readyDraft(league);
+  readyBook(league);
+  openingDay(league);
   return cut;
 }

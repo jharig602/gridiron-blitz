@@ -540,6 +540,46 @@ export const COLOUR = [
       'Plenty of teams had a chance at him and thought about it too long.'],
   ] },
 
+  // --- the record book -------------------------------------------------------------------------------
+  { id: 'recordBroken', tags: ['recordBroken'], parts: [
+    ['THAT IS THE RECORD! ', 'WRITE IT DOWN! ', 'HISTORY! ', 'NOBODY HAS EVER DONE THAT! '],
+    ['{P} has broken the {SCOPE} mark for {WHAT}. ', '{P} goes past {WHO} for the {SCOPE} record in {WHAT}. ',
+      'The {SCOPE} record for {WHAT} belongs to {P} now. '],
+    ['That is {COUNT}, and nobody has ever had more.', '{WHO} held it. Not anymore.',
+      'Somebody stop the game and give the man the ball.', 'You will tell people you saw this.',
+      '{COUNT} of them. The book needs a new page.'],
+  ] },
+  { id: 'recordClimb', tags: ['recordClimb'], parts: [
+    ['{P} just passed {WHO} on the all-time list. ', 'That moves {P} past {WHO}. ', 'Move over, {WHO}. '],
+    ['{COUNT} career {WHAT}, and that is {PLACE} all time.', 'That is {PLACE} in the history of this league for {WHAT}.',
+      '{PLACE} all time in {WHAT}, and still going.', 'Only the very best are left in front of him. That is {PLACE} all time.'],
+  ] },
+  { id: 'milestone', tags: ['milestone'], parts: [
+    ['Take a second for this one. ', 'Hold on, that is a big one. ', 'There it is! ', 'Tip your hat. '],
+    ['That is {COUNT} career {WHAT} for {P}. ', '{P} has just reached {COUNT} career {WHAT}. ',
+      '{P} came in chasing {COUNT} career {WHAT}, and there it is. '],
+    ['Even the other bench is clapping.', 'That ball is going on a shelf.', 'Not many men ever get there.',
+      'The whole building knows it, too.', 'You do that one Sunday at a time.'],
+  ] },
+  { id: 'recordWatch', tags: ['recordWatch'], parts: [
+    ['{P} is {NEED} {WHAT} from passing {WHO}. ', 'Keep an eye on {P}. {NEED} more {WHAT} and he goes past {WHO}. ',
+      'They have the record book open upstairs. {P} needs {NEED} {WHAT} to catch and pass {WHO}. '],
+    ['You could see it happen today.', 'He knows exactly how many. They always know.',
+      'He says he has not thought about it. He has thought about it.', ''],
+  ] },
+  { id: 'lastSeason', tags: ['lastSeason'], parts: [
+    ['{P} says this is his last season. ', 'Enjoy {P} while you can. He is hanging it up after this year. ',
+      'This is the farewell tour for {P}. '],
+    ['{SEASONS} seasons, and he can still do that.', '{LINE}, and there will be a few more before he goes.',
+      'They are going to miss him, and so am I.', 'At {AGE} years old. I cannot get out of a chair like that.'],
+  ] },
+  { id: 'veteran', tags: ['veteran'], parts: [
+    ['{SEASONS} years in this league for {P}. ', 'That is a veteran play from {P}. ', '{P} has {LINE}. ',
+      'He is {AGE} years old, {P}. '],
+    ['He has seen everything there is to see.', 'You do not last that long by accident.',
+      'He was doing that when some of these kids were in grade school.', 'There is no substitute for having done it a thousand times.'],
+  ] },
+
   { id: 'titleDrought', tags: ['titleDrought'], parts: [
     ['The {T} have not won it since {YR}. ', '{N} years without a title for the {T}. ',
       'It has been {N} years. ', ''],
@@ -1058,6 +1098,28 @@ export const ADULT_COLOUR = [
       'Losing gets to be a habit and they are deep in it.',
       'That locker room must be a miserable goddamn place.',
       'This has stopped being a slump and started being a problem.'],
+  ] },
+
+  { id: 'a_recordBroken', tags: ['recordBroken'], parts: [
+    ['HOLY SHIT, THAT IS THE RECORD! ', 'ARE YOU FUCKING KIDDING ME! ', 'HISTORY, GODDAMN IT! '],
+    ['{P} has the {SCOPE} record for {WHAT}. ', '{P} just kicked {WHO} out of the {SCOPE} record for {WHAT}. '],
+    ['{COUNT} of the fucking things. Nobody has ever had more.', '{WHO} can kiss that one goodbye.',
+      'Buy that man every damn drink in this city.', 'I have goosebumps on my ass.'],
+  ] },
+  { id: 'a_milestone', tags: ['milestone'], parts: [
+    ['Hell yes! ', 'Give the man a damn drink! ', 'How about that shit! '],
+    ['{COUNT} career {WHAT} for {P}. ', '{P} just hit {COUNT} career {WHAT}. '],
+    ['I have not done {COUNT} of any goddamn thing.', 'And he is still pissed off about the ones he missed.',
+      'Somebody steal that ball for him before the referee does something stupid with it.'],
+  ] },
+  { id: 'a_recordClimb', tags: ['recordClimb'], parts: [
+    ['{P} just went right the hell past {WHO}. ', 'Get out of the damn way, {WHO}. '],
+    ['That is {PLACE} all time in {WHAT}. All fucking time.', '{COUNT} career {WHAT}. {PLACE} on the whole goddamn list.'],
+  ] },
+  { id: 'a_lastSeason', tags: ['lastSeason', 'veteran'], parts: [
+    ['{P} is {AGE} goddamn years old. ', '{SEASONS} years of this shit for {P}. '],
+    ['And he is still kicking the crap out of children.', 'My knees hurt just watching the old bastard.',
+      'I have boots younger than him and the boots are fucked.'],
   ] },
 
   { id: 'a_rookie', tags: ['rookie'], parts: [

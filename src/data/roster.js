@@ -95,7 +95,7 @@ const NICKNAMES = [
   'Sandman', 'Doctor Pain', 'Two-Step', 'The Fridge', 'Lights Out', 'Boomtown',
 ];
 
-const COLLEGES = [
+export const COLLEGES = [
   'Braxton State', 'Fort Kelso', 'Maribel A&M', 'North Aldritch', 'Perry Tech',
   'Saint Verity', 'Old Dominion Valley', 'Cedar Bluff', 'Halloway College', 'Ironwood State',
   'Pinnacle A&M', 'Lake Chandler', 'Westmark', 'Duncan Polytechnic', 'Sable Ridge',

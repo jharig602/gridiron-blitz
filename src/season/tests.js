@@ -1,6 +1,11 @@
-import { SEASON } from '../tuning.js';
+import { BOOK, SEASON } from '../tuning.js';
 import { aroundTheLeague } from './around.js';
 import { hurt, injuryWeek, healAll } from './injuries.js';
+import {
+  CATS, lists, readyBook, realStats, simStats, careerOf, seasonNumber, inReach, gameRecords, SCOPES,
+} from './book.js';
+import { CHAMPIONS, LEGENDS, clubYears } from '../data/legends.js';
+import { RATING_KEYS } from '../data/ratings.js';
 import { stream } from '../core/rng.js';
 import { TEAMS, CONFERENCES, DIVISIONS, sameDivision } from '../data/teams.js';
 import { rosterFor, setRosterProvider, rebuildRoster } from '../data/roster.js';
@@ -10,7 +15,7 @@ import {
 } from './league.js';
 import { simResult } from './simgame.js';
 import {
-  save, load, listSlots, deleteSlot, nextFreeSlot, slotsFull, clearSave, exportCareer, importCareer, rawSlot, rawMeta, pretendStorage, realStorage,
+  save, load, listSlots, deleteSlot, nextFreeSlot, slotsFull, clearSave, exportCareer, importCareer, packLog, openLog, rawSlot, rawMeta, pretendStorage, realStorage,
 } from './persist.js';
 import { createPlayoffs, roundGames, advanceRound, winnerOf } from './playoffs.js';
 import {
@@ -291,6 +296,7 @@ export function runSeasonTest() {
     `${onTheClock(draft)}`);
 
   runDraftChecks(ok);
+  runBookChecks(ok);
 
   // --- trades ---------------------------------------------------------------------------------
   const tr = createLeague(0, 13);
@@ -507,7 +513,21 @@ export function runSeasonTest() {
   const junk = ['', 'hello', '{}', 'null', '[]', f.text.slice(0, 9000), wreck((c, j) => { j.kind = 'x'; }),
     wreck((c) => { c.version = 99; }), wreck((c) => { c.rosters.length = 40; c.rosters[3].players = []; }),
     wreck((c) => { c.userTeams = [77]; }), wreck((c) => { delete c.rosters; }), wreck((c) => { c.phase = '<b>'; }),
-    wreck((c) => { c.rosters[2].players[0].ratings = 'zz'; }), wreck((c) => { delete c.schedule; })];
+    wreck((c) => { c.rosters[2].players[0][7] = 'zz'; }), wreck((c) => { delete c.schedule; })];
+  // A career from before men had a past, saved the old way: whole objects, no log, no first year.
+  const aged = wreck((c) => {
+    const l = load(sB.slot);
+    for (const [t, r] of l.rosters.entries()) {
+      c.rosters[t].players = r.players.map(({ string, backup, log, pro, peak, last, ...p }) => ({ ...p, ratings: RATING_KEYS.map((k) => p.ratings[k]).join('') }));
+    }
+    for (const k of ['past', 'gone', 'games', 'joined']) delete c[k];
+  });
+  const old = importCareer(aged);
+  const opened = old.ok && load(old.slot);
+  if (opened) readyBook(opened);
+  ok('a career from before the record book opens, and everybody in it gets a past', opened
+    && opened.rosters.every((r) => r.players.every((p) => p.pro && Array.isArray(p.log))) && opened.rosters.some((r) => r.players.some((p) => p.log.length > 8)), old.why || '');
+  if (old.ok) deleteSlot(old.slot);
   const held = listSlots().length;
   const got = junk.map((t) => importCareer(t));
   ok('nothing that is not a career gets in, and it says why', got.every((r) => !r.ok && r.why) && listSlots().length === held,
@@ -572,6 +592,69 @@ export function runSeasonTest() {
   if (fails.length) console.error('DBG.seasonTest FAILED', fails);
   else console.log(`DBG.seasonTest: all ${results.length} checks pass`);
   return out;
+}
+
+/** Careers, records, retirements and the clubs' history. */
+function runBookChecks(ok) {
+  // --- the history nobody played ------------------------------------------------------------------
+  const alive = (abbr, y) => { const [from, to] = clubYears(abbr); return y >= from && (to == null || y <= to); };
+  ok('there is a champion every year from the first', CHAMPIONS.every((c, i) => c.year === 1922 + i) && CHAMPIONS[CHAMPIONS.length - 1].year === 2025, CHAMPIONS.length);
+  ok('and both clubs in every final existed', CHAMPIONS.every((c) => alive(c.champion, c.year) && alive(c.runnerUp, c.year) && c.champion !== c.runnerUp), CHAMPIONS.filter((c) => !alive(c.champion, c.year) || !alive(c.runnerUp, c.year)).map((c) => c.year).join(' '));
+  ok('the old men played for clubs that existed', LEGENDS.every((l) => [...l.best, ...(l.game ? [l.game] : [])].every((s) => l.at.includes(s.at) && s.y >= l.from && s.y <= l.to && alive(s.at, s.y))), '');
+  ok('no legend did more in a year than in his life', LEGENDS.every((l) => l.best.every((s) => Object.keys(s).every((k) => k === 'y' || k === 'at' || s[k] <= l.all[k]))), '');
+  ok('every club says when it was founded', TEAMS.every((t) => t.est >= 1922 && t.est < 2026), '');
+  ok('and most of them are old', TEAMS.filter((t) => t.est <= 1970).length >= 20, TEAMS.filter((t) => t.est <= 1970).length);
+  ok('nobody in the record book shares a name with another', new Set(LEGENDS.map((l) => l.n)).size === LEGENDS.length, '');
+
+  // --- a season of numbers --------------------------------------------------------------------------
+  const lg = createLeague(9, 3131);
+  rebuildAll(lg);
+  readyBook(lg);
+  const men = lg.rosters.flatMap((r) => r.players);
+  ok('everybody has been somewhere', men.every((p) => p.pro <= lg.year && p.pro >= lg.year - 25 && p.log.every((s) => s.y >= p.pro && s.y < lg.year)), '');
+  ok('and nobody has played longer than he has been grown up', men.every((p) => p.age - seasonNumber(p, lg.year) >= 19), '');
+  const rnd = stream('book-test');
+  let level = true;
+  for (const week of lg.schedule) for (const g of week) {
+    const r = simResult(lg.rosters[g.home], lg.rosters[g.away], rnd);
+    applyResult(lg, g, r.hs, r.as);
+    simStats(lg, g);
+  }
+  const total = (t, k) => men.reduce((n, p) => n + p.log.filter((s) => s.y === lg.year && s.t === t).reduce((m, s) => m + (s[k] || 0), 0), 0);
+  for (let t = 0; t < TEAMS.length; t++) if (total(t, 'pt') !== total(t, 'ct') || Math.abs(total(t, 'py') - total(t, 'cy')) > 2) level = false;
+  ok('every touchdown thrown was caught, and every yard', level, '');
+  const top = lists(lg);
+  ok('the lists are in order', CATS.every((c) => SCOPES.every((s) => top[c.id][s.id].every((e, i, l) => !i || l[i - 1].v >= e.v))), '');
+  ok('the season has its leaders', CATS.every((c) => top[c.id].year.length === BOOK.TOP), '');
+  ok('one season does not wipe out history', top.td.career.some((e) => !e.active) && top.ry.season.some((e) => !e.active), '');
+
+  // The numbers of a game somebody played go to the men who did it.
+  const lg2 = createLeague(9, 3131);
+  rebuildAll(lg2);
+  readyBook(lg2);
+  const g2 = lg2.schedule[0][0];
+  const back = lg2.rosters[g2.home].players.find((p) => p.role === 'RB' && p.string === 1);
+  const was = careerOf(back);
+  realStats(lg2, g2, [[{ first: back.name.first, last: back.name.last, num: back.num, car: 9, ry: 401.4, rt: 9, rec: 0, cy: 0, ct: 0 }], []]);
+  ok('what you did on the field goes on his record', Math.round(careerOf(back).ry - was.ry) === 401 && careerOf(back).rt === was.rt + 9 && careerOf(back).g === was.g + 1, '');
+  const best = lists(lg2).ry.game[0];
+  ok('and a record is a record', best.v === 401 && best.man === back && gameRecords(lg2).find((m) => m.cat === 'ry').goal === 401, best.v);
+
+  // --- a mark in sight ---------------------------------------------------------------------------------
+  const chase = (yards) => { const row = back.log.find((s) => s.y === lg2.year); row.ry += yards - careerOf(back).ry; };
+  chase(9990);
+  const near = inReach(lg2, g2.home).find((m) => m.id === back.id && m.cat === 'ry' && m.round);
+  ok('a round number coming up is noticed', near && near.round === 10000 && near.need === 10, near?.need);
+
+  // --- and going home --------------------------------------------------------------------------------------
+  const star = top.td.career.find((e) => e.active).man;
+  star.last = lg.year;
+  const gone = ageLeague(lg);
+  ok('a man who said it was his last season meant it', gone.some((x) => x.man?.id === star.id) && !lg.rosters.some((r) => r.players.includes(star)), '');
+  ok('and the book remembers him', lists(lg).td.career.some((e) => !e.active && e.id === star.id), '');
+  const put = packLog(star.log, star.role);
+  const same = openLog(put, star.role, star.pro);
+  ok('his seasons survive being saved', same.length === star.log.length && same.every((s, i) => Object.keys(s).every((k) => Math.round(star.log[i][k] || 0) === s[k])), '');
 }
 
 /** The draft, from the first scouting trip to the grades. */

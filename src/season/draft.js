@@ -259,6 +259,8 @@ export function makePick(league, draft, playerId) {
   const round = Math.floor(draft.pick / each) + 1;
   const thought = lookOverall(p, team);
   p.drafted = { year: draft.year ?? league.year + 1, round, pick: n, team, thought, was: p.overall };
+  p.pro = p.drafted.year;
+  p.log = [];
   // Paid by where he went, not by how good he is, or his wage would give him away.
   p.salary = Math.max(1, Math.round(SEASON.ROOKIE_TOP * (1 - Math.sqrt((n - 1) / draft.order.length)) + 1));
   delete p.intel;
@@ -382,6 +384,8 @@ export function undrafted(league) {
   for (const p of left) {
     p.years = 0;
     p.known = true;
+    p.pro = league.year + 1;
+    p.log = [];
     delete p.intel;
     league.freeAgents.push(p);
   }

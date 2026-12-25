@@ -962,6 +962,13 @@ export const COMMENTARY = {
     // The bubble is the one season storyline that is genuinely about THIS game's result, so it
     // carries more than the rest of them.
     onTheBubble: 0.9,
+    // The record book. A mark falling is the biggest thing that can happen to one man.
+    recordBroken: 5,
+    recordClimb: 1.6,
+    recordWatch: 0.8,
+    milestone: 1.8,
+    lastSeason: 0.4,
+    veteran: 0.2,
     lastMeeting: 0.2,
   },
 
@@ -1156,6 +1163,53 @@ export const SQUAD = {
  * an offseason that ages everyone, expires contracts, runs free agency and holds a draft. The
  * numbers here decide whether that loop feels like a league or like a spreadsheet.
  */
+/**
+ * THE RECORD BOOK (season/book.js). What an ordinary simulated game puts in the box score, set from whole
+ * computer games played by the real engine, so a season you play and a season you skip look alike.
+ */
+export const BOOK = {
+  TOP: 10,                 // how long the lists are
+  // A career number people stop the game for: every fifty touchdowns, every five thousand yards.
+  ROUND: { td: 50, pt: 50, py: 5000, ry: 2500, rec: 100, cy: 2500, ic: 25, sk: 25, tk: 100 },
+  GAMES: 5,                // and the list of single games
+  PAR: 76,                 // an ordinary starter
+  PAR_TEAM: 78,
+  PASS: [110, 33],         // yards, and more for each touchdown thrown
+  RUN: [58, 24],
+  RUSH: [0.86, 0.14],      // first back, second back
+  CATCH: { RB: [0.4, 0.06], WR: [0.22, 0.05] },
+  PER_CATCH: 24.5, CMP: 0.59, PER_CARRY: 10.6,
+  INTS: 1.4, SACKS: 0.7, PICK_SIX: 0.08,
+  TACKLES: { DL: 0.95, LB: 1.75, CB: 2.6, S: 2.1 },
+  SACK_BY: { DL: 4, LB: 1.6, S: 0.4, CB: 0.15 },
+  PICK_BY: { DL: 0.5, LB: 1.5, CB: 1.1, S: 1.5 },
+  SCORES: { QB: 0.12, RB: 1.35, WR: 0.95 }, // who gets into the end zone
+  BENCH: [1, 0.22, 0.03],
+  BACK_AIR: 0.38,          // a back's touchdowns that were passes
+  // A starter's ordinary game, for the seasons a man played before the career began.
+  TYPICAL: {
+    QB: { att: 12, cmp: 7, py: 170, pt: 1.6, int: 1.4, car: 1, ry: 5, rt: 0.1 },
+    RB: { car: 7, ry: 75, rt: 0.8, rec: 3, cy: 40, ct: 0.45 },
+    WR: { car: 0, ry: 0, rt: 0, rec: 1.7, cy: 47, ct: 0.5 },
+    DL: { tk: 0.95, sk: 0.25, ic: 0.08, ff: 0.05, dt: 0.006 },
+    LB: { tk: 1.75, sk: 0.1, ic: 0.24, ff: 0.1, dt: 0.02 },
+    CB: { tk: 2.6, sk: 0.01, ic: 0.17, ff: 0.13, dt: 0.014 },
+    S: { tk: 2.1, sk: 0.03, ic: 0.24, ff: 0.1, dt: 0.02 },
+  },
+  GREW: 2,                 // overall a man put on each year on the way up
+  FADED: 1.4,              // and lost each year on the way down
+  PRIME: 92,               // nobody's remembered best is better than this
+  LIFT: { QB: 0.013, RB: 0.016, WR: 0.026, DL: 0.05, LB: 0.03, CB: 0.03, S: 0.03 },
+  STARTS: 70,              // about good enough to have started
+  HALL: { pt: 370, py: 40000, ry: 14500, cy: 13000, td: 190, sk: 80, ic: 80, tk: 600 },
+  HALL_LINE: [205, 91],    // a lineman gets in on games played and how good he ever was
+  OLD_HAND: 9,             // seasons before the booth calls a man a veteran
+  KNOWN: 0.4,              // and the fame it takes for them to bring it up
+  LAST_LAP: 0.5,           // fame it takes for anybody to care that this is his last year
+  LAST_LAP_AGE: 34,
+  LAST_LAP_ODDS: 0.4,
+};
+
 export const SEASON = {
   SAVE_VERSION: 1,
   // How many careers can be kept at once. This is nearly all a browser has room for; seasonTest

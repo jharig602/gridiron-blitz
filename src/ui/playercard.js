@@ -2,6 +2,8 @@ import { boldText, roundRect } from '../core/draw.js';
 import { heightLabel } from '../data/bodies.js';
 import { RATING_KEYS, KEY_RATINGS, TRAITS } from '../data/ratings.js';
 import { TEAMS } from '../data/teams.js';
+import { nth, seasonNumber } from '../season/book.js';
+import { careerLines } from './records.js';
 import { look, lookOverall, growth, intelOn, isProspect, report } from '../season/draft.js';
 
 /**
@@ -58,7 +60,7 @@ export function drawPlayerCard(ctx, p, x, y, w, h, opts = {}) {
   boldText(ctx, String(ovr), R, y + 42, 38, rateColour(ovr), 'right');
   small(ctx, raw ? 'SCOUTED' : 'OVERALL', R, y + 58, 'rgba(160,180,205,0.75)', 'right', 11);
   fit(ctx, `${p.name.first} ${p.name.last}`.toUpperCase(), L, y + 30, w - 110, 20, p.star && !raw ? '#ffd23f' : '#ffffff');
-  small(ctx, `${p.role}${raw ? '' : `  #${p.num}`}   ·   AGE ${p.age}   ·   ${heightLabel(p.height)}   ·   ${p.weight} LB`, L, y + 49);
+  small(ctx, `${p.role}${raw ? '' : `  #${p.num}`}   ·   AGE ${p.age}${!raw && p.pro ? `, ${nth(seasonNumber(p, opts.year))} SEASON` : ''}   ·   ${heightLabel(p.height)}   ·   ${p.weight} LB`, L, y + 49);
   const from = p.drafted
     ? `${p.college}  ·  ${p.drafted.year} ROUND ${p.drafted.round}, #${p.drafted.pick} (${TEAMS[p.drafted.team].abbr})${p.drafted.year === opts.year ? '  ·  ROOKIE' : ''}`
     : raw ? `${p.college}  ·  ${p.board <= TEAMS.length ? 'FIRST ROUND TALK' : p.board <= TEAMS.length * 2 ? 'SECOND ROUND TALK' : p.board <= TEAMS.length * 3 ? 'LATE ROUND TALK' : 'MIGHT NOT GET PICKED'}`
@@ -69,7 +71,7 @@ export function drawPlayerCard(ctx, p, x, y, w, h, opts = {}) {
   const mine = KEY_RATINGS[p.role] || [];
   const keys = [...mine, ...RATING_KEYS.filter((k) => !mine.includes(k))];
   const top = y + 80;
-  const rowH = 21.5;
+  const rowH = raw ? 21.5 : 19.4;
   const bx = L + 96;
   const bw = R - bx - (raw ? 62 : 34);
   const at = (v) => ((v - LO) / (HI - LO)) * bw;
@@ -102,6 +104,7 @@ export function drawPlayerCard(ctx, p, x, y, w, h, opts = {}) {
     small(ctx, text, L + 96, ty, colour || 'rgba(214,226,242,0.92)', 'left', 12);
     ty += 17;
   };
+  if (!raw && opts.league) for (const [label, text] of careerLines(p, opts.league)) line(label, text, '#ffffff');
   if (p.combine && (opts.timed || !raw)) {
     const c = p.combine;
     line('COMBINE', `40 YD ${c.forty.toFixed(2)}   SHUTTLE ${c.shuttle.toFixed(2)}`);

@@ -61,7 +61,7 @@ export function drawList(ctx, list, rows, cols, opts) {
   ctx.fillStyle = 'rgba(150,170,200,0.75)';
   for (const c of cols) {
     ctx.textAlign = c.align || 'left';
-    ctx.fillText(c.label.toUpperCase(), c.align === 'right' ? cx + c.w - 8 : cx, y - 8);
+    ctx.fillText(c.label.toUpperCase(), c.align === 'right' ? cx + c.w - 8 : cx + (c.pad || 0), y - 8);
     cx += c.w;
   }
   ctx.fillStyle = 'rgba(140,170,215,0.25)';
@@ -100,7 +100,7 @@ export function drawList(ctx, list, rows, cols, opts) {
       if (val != null && val !== '') {
         ctx.fillStyle = c.colour?.(row) || (sel ? '#ffffff' : 'rgba(210,222,238,0.9)');
         ctx.textAlign = c.align || 'left';
-        ctx.fillText(String(val), c.align === 'right' ? colX + c.w - 8 : colX, ry + rowH / 2 + 5);
+        ctx.fillText(String(val), c.align === 'right' ? colX + c.w - 8 : colX + (c.pad || 0), ry + rowH / 2 + 5);
       }
       colX += c.w;
     }

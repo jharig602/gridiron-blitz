@@ -1,3 +1,4 @@
+import { LEGENDS, OLD_CLUBS, clubOf, oldTitles } from '../data/legends.js';
 import { CREWS, onAir } from '../data/crews.js';
 import { TALK, MIXES, WORDS } from '../data/bartalk.js';
 import { GAME_TALK, MORE_STAKES } from '../data/gametalk.js';
@@ -241,6 +242,62 @@ const TOPICS = {
       ])];
     }
     return c.division ? [1.6, pick(put(RIVALS, { T: x.team(0), O: x.team(1), P: x.P, D: `The ${c.division}` }))] : null;
+  },
+  /** Somebody out there is close to somebody in the book. */
+  chase(x) {
+    const c = x.mem.season;
+    const all = [...(c?.home.reach || []), ...(c?.away.reach || [])].filter((m) => !x.mem.marks || ![...x.mem.marks].some((k) => k.includes(`-${m.last}-${m.kind}-${m.cat}`)));
+    if (!all.length) return null;
+    const m = all[Math.floor(Math.random() * Math.min(3, all.length))];
+    if (m.round) {
+      const mark = String(m.round).replace(/\B(?=(\d{3})+$)/g, ',');
+      return [1.5, pick([
+        [`p: ${m.first} ${m.last} started today ${Math.round(m.need)} short of ${mark} career ${m.say}.`, 'c: They will stop the game for that one. They should.'],
+        [`c: Is ${m.last} going to get there today?`, `p: To ${mark} career ${m.say}? He came in needing ${Math.round(m.need)}.`, 'c: His mother is here. He is getting there.'],
+      ])];
+    }
+    const what = m.kind === 'season' ? 'for the season record' : m.rank === 1 ? 'for the all-time record' : `for number ${n(m.rank)} all time`;
+    const need = `${Math.round(m.need)} ${m.need === 1 ? m.one : m.say}`;
+    return [m.rank === 1 ? 3 : 1.8, pick([
+      [`p: ${m.first} ${m.last} came in needing ${need} to pass ${m.who} ${what}.`, m.tale ? `c: ${m.who}! ${m.tale}` : 'c: That is good company to be in.'],
+      [`c: What does ${m.last} need today?`, `p: He started the day ${need} away from passing ${m.who} ${what}.`, 'c: Then somebody give him the ball.'],
+      [`p: One to watch: ${m.first} ${m.last} started today ${need} behind ${m.who}, ${what}.`, 'c: He will tell you he does not know that. He knows that.'],
+    ])];
+  },
+  /** A man in his last year, or one who has been here for ever. */
+  oldHand(x) {
+    const c = x.mem.season;
+    const all = [...(c?.home.hands || []), ...(c?.away.hands || [])];
+    if (!all.length) return null;
+    const h = all.find((m) => m.leaving) || all[Math.floor(Math.random() * all.length)];
+    const who = `${h.first} ${h.last}`;
+    return [h.leaving ? 2.2 : 1.1, pick(h.leaving ? [
+      [`p: ${who} has said this is it. ${n(h.seasons)} seasons and he is done at the end of this one.`, `c: ${h.line}. That is a life well spent.`],
+      [`p: A last season for ${who}, at ${h.age}.`, 'c: He says that now. Wait until September.', 'p: He sounds pretty sure.', 'c: So did I. Look at me.'],
+    ] : [
+      [`p: Season number ${n(h.seasons)} for ${who}.`, `c: ${h.line}, and every one of them is somewhere in his knees.`],
+      [`c: How old is ${h.last} now?`, `p: He is ${h.age}.`, 'c: I have a truck that age. It does not run like that.'],
+    ])];
+  },
+  /** The clubs themselves: how old they are, how long it has been, and the men who used to wear the shirt. */
+  heritage(x) {
+    const i = Math.random() < 0.5 ? 0 : 1;
+    const t = x.teams[i];
+    const club = clubOf(t.abbr);
+    if (!club) return null;
+    const told = x.mem.season?.[i ? 'away' : 'home'];
+    const est = told?.est ?? club.est;
+    const last = told ? told.lastTitle : oldTitles(t.abbr).pop();
+    const old = LEGENDS.filter((l) => l.at.includes(t.abbr));
+    const lines = [];
+    for (const l of old) lines.push([`p: Best player ever to wear this uniform for ${t.city}? I say ${l.n}.`, `c: ${l.n}! ${l.say}`], [`c: You know who I think about at a ${t.name} game? ${l.n}.`, `p: ${l.from} to ${l.to}.`, `c: ${l.say}`]);
+    if (est < 1940) lines.push([`p: The ${t.name} go all the way back to ${est}.`, 'c: And I believe that is when they last painted the visitors\' locker room.']);
+    if (est > 1990) lines.push([`p: The ${t.name} have only been around since ${est}.`, 'c: I have leftovers older than this franchise.']);
+    if (last && last < 1990) lines.push([`p: The last time the ${t.name} won it all was ${last}.`, 'c: There are grandfathers in this crowd who have only heard about it.']);
+    if (!last) lines.push([`p: The ${t.name} have never won a championship.`, 'c: Somebody has to be the ones who have not.']);
+    const o = OLD_CLUBS[Math.floor(Math.random() * OLD_CLUBS.length)];
+    lines.push([`c: You remember the ${o.city} ${o.name}?`, `p: Before my time. They folded in ${o.gone}.`, `c: ${o.say}`]);
+    return [1.1, pick(lines)];
   },
   season(x) {
     const c = x.mem.season;

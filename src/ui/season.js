@@ -6,10 +6,15 @@ import { registerTapZones, consumeTap } from '../core/touch.js';
 import { legend } from '../core/input.js';
 import { TEAMS, CONFERENCES, DIVISIONS, fullName, divisionName } from '../data/teams.js';
 import { createList, navList, drawList, drawActions, drawFrame } from './listbox.js';
+import { FIRST_BOWL } from '../data/legends.js';
 import { drawPlayerCard, drawRatingStrip, rateColour, GROWTH_LABEL } from './playercard.js';
 import { capUsed, capRoom, salaryFor, PHASE, isUserTeam, userTeamsOf, teamsIn, divisionTable, seeding } from '../season/league.js';
 import { ROUNDS, roundName } from '../season/playoffs.js';
 import { teamBadge, onDark } from './badge.js';
+import {
+  championRows, clubRows, drawCareerCard, drawClubs, drawHall, drawRecords, drawRetired, nextCat, nextScope, recordRows, retiredRows, scopeLabel,
+} from './records.js';
+import { catOf, comma, hallOfFame, inReach, lineOf, careerOf, nth, seasonNumber } from '../season/book.js';
 import { hurtOn } from '../season/injuries.js';
 import {
   STAGE, askingPrice, resign, release, signFreeAgent, tradeValue,
@@ -44,6 +49,13 @@ export const VIEW = {
   CLASS: 'class',
   /** Old drafts, and where those men are now. */
   DRAFTS: 'drafts',
+  /** The record book: any list, by season, career or game. */
+  RECORDS: 'records',
+  HALL: 'hall',
+  /** Every club there has ever been, and when it began. */
+  CLUBS: 'clubs',
+  /** Who hung it up this spring. */
+  RETIRED: 'retired',
 };
 
 export function createSeasonUI() {
@@ -67,6 +79,11 @@ export function createSeasonUI() {
     tradePicks: false,
     /** Counts down to the next computer pick on draft night. */
     draftT: SEASON.DRAFT_BEAT,
+    /** Which list the record book is open at. */
+    cat: 'td',
+    scope: 'career',
+    /** The card beside a list shows his seasons instead of his ratings. */
+    career: false,
   };
 }
 
@@ -149,7 +166,9 @@ const activeList = (ui) => (ui.view === VIEW.TRADE && ui.tradeSide === 1 ? ui.li
 const visibleRows = (ui) => (ui.view === VIEW.TRADE ? 9 : ui.view === VIEW.HUB ? 8
   : CARDED.has(ui.view) ? 14 : 12);
 /** Screens with a player card beside the list. */
-const CARDED = new Set([VIEW.ROSTER, VIEW.MARKET, VIEW.DRAFT, VIEW.CLASS]);
+const CARDED = new Set([VIEW.ROSTER, VIEW.MARKET, VIEW.DRAFT, VIEW.CLASS, VIEW.RECORDS, VIEW.HALL, VIEW.CLUBS, VIEW.RETIRED]);
+/** Looking things up, as opposed to running the club. */
+const BOOKISH = [VIEW.RECORDS, VIEW.HALL, VIEW.HISTORY, VIEW.CLUBS, VIEW.DRAFTS];
 
 // ---------------------------------------------------------------------------------------------
 // Actions
@@ -175,7 +194,8 @@ function actionsFor(ui, season, league) {
         { id: 'market', label: 'Free agents' },
         season.stage() === STAGE.CLASS ? { id: 'grades', label: 'Draft grades' } : drafting ? null : { id: 'draft', label: scoutingLabel(ui, league) },
         { id: 'trade', label: 'Trade' },
-        { id: 'history', label: 'History' },
+        season.stage() === STAGE.AGING ? { id: 'retired', label: 'Retirements' } : null,
+        { id: 'records', label: 'Records' },
         { id: 'quit', label: 'Quit to menu' },
       ].filter(Boolean);
     }
@@ -192,6 +212,7 @@ function actionsFor(ui, season, league) {
         { id: 'bracket', label: 'Bracket' },
         { id: 'roster', label: 'Roster' },
         { id: 'draft', label: scoutingLabel(ui, league) },
+        { id: 'records', label: 'Records' },
         { id: 'quit', label: 'Quit to menu' },
       ].filter(Boolean);
     }
@@ -215,6 +236,7 @@ function actionsFor(ui, season, league) {
       { id: 'draft', label: scoutingLabel(ui, league) },
       { id: 'market', label: 'Free agents' },
       { id: 'trade', label: 'Trade' },
+      { id: 'records', label: 'Records' },
       { id: 'quit', label: 'Quit' },
     ].filter(Boolean);
   }
@@ -225,6 +247,7 @@ function actionsFor(ui, season, league) {
     return [
       { id: 'resign', label: canSign ? `Re-sign (${askingPrice(p)})` : 'Re-sign', disabled: !canSign },
       { id: 'release', label: 'Release', disabled: !p },
+      { id: 'career', label: ui.career ? 'Show ratings' : 'Show career' },
       { id: 'back', label: 'Back' },
     ];
   }
@@ -232,6 +255,7 @@ function actionsFor(ui, season, league) {
     const p = selectedRow(ui, season, league);
     return [
       { id: 'sign', label: p ? `Sign (${salaryFor(p)})` : 'Sign', disabled: !p },
+      { id: 'career', label: ui.career ? 'Show ratings' : 'Show career' },
       { id: 'pos', label: `Position: ${ui.pos || 'all'}` },
       { id: 'back', label: 'Back' },
     ];
@@ -260,8 +284,15 @@ function actionsFor(ui, season, league) {
   if (ui.view === VIEW.CLASS) {
     return [{ id: 'nextStage', label: 'Start next season' }, { id: 'back', label: 'Back' }];
   }
-  if (ui.view === VIEW.HISTORY) {
-    return [{ id: 'drafts', label: 'Past drafts', disabled: !league.draftLog?.length }, { id: 'back', label: 'Back' }];
+  if (BOOKISH.includes(ui.view)) {
+    return [
+      ...(ui.view === VIEW.RECORDS ? [{ id: 'cat', label: `Next: ${catOf(nextCat(ui)).label}` }, { id: 'scope', label: `Showing: ${scopeLabel(ui)}` }] : [{ id: 'records', label: 'Records' }]),
+      ui.view === VIEW.HALL ? null : { id: 'hall', label: 'Hall of Fame' },
+      ui.view === VIEW.HISTORY ? null : { id: 'history', label: 'Champions' },
+      ui.view === VIEW.CLUBS ? null : { id: 'clubs', label: 'The clubs' },
+      ui.view === VIEW.DRAFTS || !league.draftLog?.length ? null : { id: 'drafts', label: 'Past drafts' },
+      { id: 'back', label: 'Back' },
+    ].filter(Boolean);
   }
   if (ui.view === VIEW.TRADE) {
     return [
@@ -345,7 +376,7 @@ function runAction(ui, season, league, id) {
         say(ui, `${r.year} SEASON — good luck${r.cut?.length ? `.  Cut to make room: ${r.cut.map((p) => p.name.last).join(', ')}` : ''}`);
       } else if (r.stage === STAGE.COMBINE) { say(ui, `THE COMBINE IS DONE. ${SEASON.SCOUT_COMBINE} more scouting trips`); goto(VIEW.DRAFT); }
       else if (r.stage === STAGE.CLASS) goto(VIEW.CLASS);
-      else if (r.stage === STAGE.AGING) say(ui, `${r.retired.length} players retired`);
+      else if (r.stage === STAGE.AGING) { say(ui, `${r.retired.length} players retired`); goto(VIEW.RETIRED); }
       else if (r.stage === STAGE.RESIGN) { say(ui, `${r.expiring.length} contracts are up`); goto(VIEW.ROSTER); }
       else if (r.stage === STAGE.FREE_AGENCY) { say(ui, `${league.freeAgents.length} on the market`); goto(VIEW.MARKET); }
       else if (r.stage === STAGE.DRAFT) goto(VIEW.DRAFT);
@@ -442,6 +473,14 @@ function runAction(ui, season, league, id) {
     case 'draft': goto(VIEW.DRAFT); return null;
     case 'grades': goto(VIEW.CLASS); return null;
     case 'drafts': goto(VIEW.DRAFTS); return null;
+    case 'records': goto(VIEW.RECORDS); return null;
+    case 'hall': goto(VIEW.HALL); return null;
+    case 'clubs': goto(VIEW.CLUBS); return null;
+    case 'retired': goto(VIEW.RETIRED); return null;
+    // The button stays under the thumb, so pressing it again turns to the next list.
+    case 'cat': ui.cat = nextCat(ui); ui.list = createList(); return null;
+    case 'scope': ui.scope = nextScope(ui); ui.list = createList(); return null;
+    case 'career': ui.career = !ui.career; return null;
     case 'trade': goto(VIEW.TRADE); ui.tradeSide = 0; return null;
     case 'bracket': goto(VIEW.BRACKET); return null;
     case 'history': goto(VIEW.HISTORY); return null;
@@ -488,7 +527,11 @@ function rowsFor(ui, season, league) {
     case VIEW.DRAFTS: return pastPicks(league);
     case VIEW.TRADE:
       return tradeRows(ui, league, ui.tradeSide === 0 ? focusTeam(ui, league) : ui.tradeTeam);
-    case VIEW.HISTORY: return league.history.slice().reverse();
+    case VIEW.HISTORY: return championRows(league);
+    case VIEW.RECORDS: return recordRows(ui, league);
+    case VIEW.HALL: return hallOfFame(league);
+    case VIEW.CLUBS: return clubRows(league);
+    case VIEW.RETIRED: return retiredRows(league);
     case VIEW.BRACKET: return league.playoffs ? league.playoffs.games : [];
     // The HUB's rows are this week's human fixtures — one in a solo career, two when the rivals
     // are both playing. The cursor over them is what the play and sim buttons act on.
@@ -529,6 +572,10 @@ export function drawSeasonUI(ctx, ui, season) {
   else if (ui.view === VIEW.HISTORY) drawHistory(ctx, ui, league, zones);
   else if (ui.view === VIEW.CLASS) drawClass(ctx, ui, league, zones);
   else if (ui.view === VIEW.DRAFTS) drawPastDrafts(ctx, ui, league, zones);
+  else if (ui.view === VIEW.RECORDS) drawRecords(ctx, ui, league, zones, (e) => userTeamsOf(league).some((t) => league.rosters[t].players.includes(e.man)));
+  else if (ui.view === VIEW.HALL) drawHall(ctx, ui, league, zones);
+  else if (ui.view === VIEW.CLUBS) drawClubs(ctx, ui, league, zones, (t) => t != null && isUserTeam(league, t));
+  else if (ui.view === VIEW.RETIRED) drawRetired(ctx, ui, league, zones, (t) => t != null && isUserTeam(league, t));
 
   const acts = actionsFor(ui, season, league);
   zones.push(...drawActions(ctx, acts, VIEW_H - 68, ui.action));
@@ -649,6 +696,7 @@ function drawHub(ctx, ui, season, league, zones) {
         x.played ? 'rgba(200,214,234,0.9)' : 'rgba(150,168,195,0.6)');
     });
     drawInjuryReport(ctx, league, focus, top + 122);
+    drawRecordWatch(ctx, league, focus, top + 148);
   } else if (league.phase === PHASE.PLAYOFFS) {
     const mine = season.playoffGame();
     if (mine) {
@@ -762,6 +810,18 @@ function drawInjuryReport(ctx, league, team, y) {
   boldText(ctx, `INJURY REPORT — ${text}`, VIEW_W / 2, y, 13, out.length ? '#ff8a6b' : 'rgba(143,214,160,0.8)', 'center');
 }
 
+/** What somebody of yours could do this week that people would remember, and who is on his last lap. */
+function drawRecordWatch(ctx, league, team, y) {
+  const lines = inReach(league, team, 1.6).slice(0, 2).map((m) => {
+    if (m.round) return `${m.role} ${m.last.toUpperCase()} NEEDS ${comma(m.need)} FOR ${comma(m.round)} CAREER ${m.say.toUpperCase()}`;
+    const where = m.kind === 'season' ? 'THE SEASON RECORD' : m.rank === 1 ? 'THE ALL-TIME RECORD' : `${nth(m.rank)} ALL TIME`;
+    return `${m.role} ${m.last.toUpperCase()} NEEDS ${comma(m.need)} ${(m.need === 1 ? m.one : m.say).toUpperCase()} TO PASS ${m.who.toUpperCase()} FOR ${where}`;
+  });
+  const last = league.rosters[team].players.filter((p) => p.last);
+  if (last.length) lines.push(`LAST SEASON FOR ${last.map((p) => `${p.role} ${p.name.last.toUpperCase()}`).join(', ')}`);
+  lines.slice(0, 3).forEach((l, i) => boldText(ctx, l, VIEW_W / 2, y + i * 22, 13, i ? 'rgba(255,210,63,0.75)' : '#ffd23f', 'center'));
+}
+
 const won = (g, team) => (g.home === team ? g.hs > g.as : g.as > g.hs);
 
 function card(ctx, x, y, w, h, label, value, colour) {
@@ -813,7 +873,8 @@ function drawRoster(ctx, ui, league, zones) {
   drawFrame(ctx, `${TEAMS[focusTeam(ui, league)].name.toUpperCase()} ROSTER`,
     `RATING ${roster.overall}   ·   PAYROLL ${capUsed(roster)} / ${SEASON.CAP}   ·   ROOM ${capRoom(roster)}`);
   zones.push(...drawList(ctx, ui.list, roster.players, playerCols(league), BESIDE_CARD));
-  drawPlayerCard(ctx, roster.players[ui.list.index], ...CARD, { team: focusTeam(ui, league), year: league.year });
+  if (ui.career) drawCareerCard(ctx, roster.players[ui.list.index], league, undefined, TEAMS[focusTeam(ui, league)].abbr);
+  else drawPlayerCard(ctx, roster.players[ui.list.index], ...CARD, { team: focusTeam(ui, league), year: league.year, league });
 }
 
 /** Where the list goes when there is a card, and where the card goes. */
@@ -822,14 +883,16 @@ const CARD = [850, 108, 392, 526];
 
 function playerCols(league) {
   return [
-    { label: 'Pos', w: 54, get: (p) => p.role },
-    { label: 'No', w: 52, get: (p) => `#${p.num}` },
-    { label: 'Name', w: 226, get: (p) => `${p.name.first} ${p.name.last}`,
+    { label: 'Pos', w: 46, get: (p) => p.role },
+    { label: 'No', w: 46, get: (p) => `#${p.num}` },
+    { label: 'Name', w: 208, get: (p) => `${p.name.first} ${p.name.last}`,
       colour: (p) => (p.star ? '#ffd23f' : undefined) },
-    { label: 'Age', w: 50, get: (p) => p.age, align: 'right' },
+    { label: 'Age', w: 48, get: (p) => p.age, align: 'right' },
+    // Seasons in the league, this one included.
+    { label: 'Exp', w: 44, get: (p) => (seasonNumber(p, league.year) === 1 ? 'R' : seasonNumber(p, league.year)), align: 'right', colour: (p) => (p.last ? '#ffd23f' : undefined) },
     { label: 'OVR', w: 58, get: (p) => p.overall, align: 'right',
       colour: (p) => (p.overall >= 85 ? '#8fd6a0' : p.overall <= 60 ? '#ff8a6b' : undefined) },
-    { label: 'Status', w: 194,
+    { label: 'Status', w: 184, pad: 12,
       get: (p) => (p.hurt ? `OUT ${gamesLeft(p)} · ${p.hurt.what}`
         : `${['', 'STARTER', '2ND', '3RD'][p.string] ?? 'RESERVE'}${p.drafted?.year === league.year ? '  ·  ROOKIE' : ''}`),
       colour: (p) => (p.hurt ? '#ff6b4a' : p.backup ? 'rgba(170,186,210,0.75)' : '#cfe0f5') },
@@ -846,15 +909,17 @@ function drawMarket(ctx, ui, league, zones) {
   const cols = [
     { label: 'Pos', w: 60, get: (p) => p.role },
     { label: 'Name', w: 240, get: (p) => `${p.name.first} ${p.name.last}` },
-    { label: 'Age', w: 60, get: (p) => p.age, align: 'right' },
+    { label: 'Age', w: 56, get: (p) => p.age, align: 'right' },
+    { label: 'Exp', w: 50, get: (p) => (seasonNumber(p, league.year) === 1 ? 'R' : seasonNumber(p, league.year)), align: 'right' },
     { label: 'OVR', w: 70, get: (p) => p.overall, align: 'right',
       colour: (p) => (p.overall >= 82 ? '#8fd6a0' : undefined) },
-    { label: 'Traits', w: 240, get: (p) => (p.traits || []).join(', ') },
-    { label: 'Asking', w: 100, get: (p) => salaryFor(p), align: 'right',
+    { label: 'Career', w: 236, pad: 12, get: (p) => (careerOf(p).g ? lineOf(p.role, careerOf(p)) : '') },
+    { label: 'Asking', w: 74, get: (p) => salaryFor(p), align: 'right',
       colour: (p) => (salaryFor(p) > capRoom(roster) ? '#ff8a6b' : '#8fd6a0') },
   ];
   zones.push(...drawList(ctx, ui.list, rows, cols, { ...BESIDE_CARD, empty: 'NOBODY LIKE THAT IS LOOKING' }));
-  drawPlayerCard(ctx, rows[ui.list.index], ...CARD, { team: focusTeam(ui, league), year: league.year });
+  if (ui.career && rows.length) drawCareerCard(ctx, rows[ui.list.index], league);
+  else drawPlayerCard(ctx, rows[ui.list.index], ...CARD, { team: focusTeam(ui, league), year: league.year, league });
 }
 
 /**
@@ -1112,19 +1177,18 @@ function drawBracketGame(ctx, league, g, x, y, w, h) {
 }
 
 function drawHistory(ctx, ui, league, zones) {
-  drawFrame(ctx, 'LEAGUE HISTORY', `${league.history.length} completed season${league.history.length === 1 ? '' : 's'}`);
-  const rows = league.history.slice().reverse();
+  const rows = championRows(league);
+  drawFrame(ctx, 'CHAMPIONS', `EVERY YEAR SINCE 1922   ·   IT WAS NOT CALLED THE BLITZ BOWL UNTIL ${FIRST_BOWL}`);
   const cols = [
-    { label: 'Year', w: 110, get: (h) => h.year },
-    { label: 'Blitz Bowl champion', w: 380, get: (h) => fullName(TEAMS[h.champion]),
-      colour: (h) => (h.userWon ? '#ffd23f' : undefined) },
-    { label: 'Runner-up', w: 300, get: (h) => fullName(TEAMS[h.runnerUp]) },
+    { label: 'Year', w: 110, get: (r) => r.year },
+    { label: 'Champion', w: 330, get: (r) => r.champion, colour: (r) => (r.h?.userWon ? '#ffd23f' : r.gone ? 'rgba(200,180,150,0.8)' : undefined) },
+    { label: 'Score', w: 110, get: (r) => r.score || '' },
+    { label: 'Beat', w: 290, get: (r) => r.runnerUp },
     // A rival career's history is a rivalry, so both records go in the same cell.
-    { label: 'Your record', w: 260, align: 'right',
-      get: (h) => (h.records && h.records.length > 1
-        ? h.records.map((r) => `${TEAMS[r.team].abbr} ${r.record}`).join('   ')
-        : h.userRecord) },
+    { label: 'Your record', w: 240, align: 'right',
+      get: (r) => (!r.h ? '' : r.h.records && r.h.records.length > 1
+        ? r.h.records.map((k) => `${TEAMS[k.team].abbr} ${k.record}`).join('   ')
+        : r.h.userRecord) },
   ];
-  zones.push(...drawList(ctx, ui.list, rows, cols,
-    { x: 90, y: 130, w: 1100, visible: 12, rowH: 32, empty: 'NO SEASONS COMPLETED YET' }));
+  zones.push(...drawList(ctx, ui.list, rows, cols, { x: 90, y: 130, w: 1100, visible: 12, rowH: 32 }));
 }

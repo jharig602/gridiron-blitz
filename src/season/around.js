@@ -1,4 +1,5 @@
 import { stream } from '../core/rng.js';
+import { BOOK } from '../tuning.js';
 import { TEAMS } from '../data/teams.js';
 import { simResult } from './simgame.js';
 import { weekGames, isUserTeam, standings, streakOf } from './league.js';
@@ -40,15 +41,35 @@ function plays(points) {
   return [...Array(Math.floor(points / 7)).fill(7), ...(rest ? [rest] : [])];
 }
 
-/** Who gets into the end zone for this team, weighted by how good he is. */
+/** Who gets into the end zone for this team: the men who play, weighted by how good they are. */
 function scorer(roster, rnd) {
   const pool = roster.players
-    .filter((p) => ['RB', 'WR', 'TE', 'QB'].includes(p.role))
-    .map((p) => ({ p, w: ((p.overall || 60) - 45) ** 2 * (p.role === 'QB' ? 0.35 : 1) }));
+    .filter((p) => BOOK.SCORES[p.role] && !p.hurt)
+    .map((p) => ({ p, w: Math.max(4, (p.overall || 60) - 45) ** 1.4 * BOOK.SCORES[p.role] * (BOOK.BENCH[(p.string || 1) - 1] ?? 0) }));
   let r = rnd.next() * pool.reduce((s, x) => s + x.w, 0);
   for (const x of pool) { r -= x.w; if (r <= 0) return x.p; }
   return pool[0]?.p;
 }
+
+/** Every score in a game that finished `hs` to `as`, in order. The same answer every time it is asked. */
+function tape(league, g, hs, as) {
+  const rnd = stream(`tape-${league.year}-${league.week}-${g.home}-${g.away}-${league.seed}`);
+  // The clock first, so that where the game has got to cannot change who scored.
+  const start = rnd.next();
+  const slack = rnd.next();
+  const log = [];
+  for (const [side, pts] of [[0, hs], [1, as]]) {
+    for (const n of plays(pts)) {
+      const p = n === 7 ? scorer(league.rosters[side ? g.away : g.home], rnd) : null;
+      const air = !!p && (p.role === 'WR' || (p.role === 'RB' && rnd.next() < BOOK.BACK_AIR));
+      log.push({ side, n, t: rnd.next(), p, air, yards: n === 7 ? 1 + Math.floor(rnd.next() ** 1.7 * 74) : 0 });
+    }
+  }
+  return { start, slack, log: log.sort((a, b) => a.t - b.t) };
+}
+
+/** Just the touchdowns, for the record book: { side, p, air, yards }. */
+export const touchdowns = (league, g, hs, as) => tape(league, g, hs, as).log.filter((s) => s.p);
 
 export function aroundTheLeague(league, homeTeam, awayTeam) {
   decideOthers(league);
@@ -60,17 +81,10 @@ export function aroundTheLeague(league, homeTeam, awayTeam) {
     const fh = g.played ? g.hs : g.fh;
     const fa = g.played ? g.as : g.fa;
     if (fh == null) continue;                       // the other person's game, not played yet
-    const rnd = stream(`tape-${league.year}-${league.week}-${g.home}-${g.away}-${league.seed}`);
+    const film = tape(league, g, fh, fa);
     // How far through it is, 0..1.05. Kickoffs are staggered, so the ticker has all kinds on it.
-    const at = g.played ? 2 : [0.3, 0.52, 0.74, 0.93, 0.98, 2][Math.floor(rnd.next() * 6)] + rnd.next() * 0.04;
-    const log = [];
-    for (const [side, pts] of [[0, fh], [1, fa]]) {
-      for (const n of plays(pts)) {
-        const who = n === 7 ? scorer(league.rosters[side ? g.away : g.home], rnd) : null;
-        log.push({ side, n, t: rnd.next(), who: who?.name ? `${who.name.first} ${who.name.last}` : null, last: who?.name?.last || null, pos: who?.role || null, yards: n === 7 ? 2 + Math.floor(rnd.next() ** 2 * 78) : 0 });
-      }
-    }
-    log.sort((a, b) => a.t - b.t);
+    const at = g.played ? 2 : [0.3, 0.52, 0.74, 0.93, 0.98, 2][Math.floor(film.start * 6)] + film.slack * 0.04;
+    const log = film.log.map(({ p, ...s }) => ({ ...s, who: p ? `${p.name.first} ${p.name.last}` : null, last: p?.name.last || null, pos: p?.role || null }));
     const seen = log.filter((s) => s.t <= at);
     const sc = [0, 0];
     let deficit = [0, 0];
@@ -86,8 +100,7 @@ export function aroundTheLeague(league, homeTeam, awayTeam) {
     // What there is to show: every touchdown so far, and who threw it if somebody did.
     const throwerOf = (s) => league.rosters[s ? g.away : g.home].players.filter((p) => p.role === 'QB' && !p.hurt).sort((a, b) => b.overall - a.overall)[0];
     const tds7 = seen.filter((s) => s.who).map((s) => {
-      const air = s.pos === 'WR' || s.pos === 'TE';
-      const qb = air ? throwerOf(s.side) : null;
+      const qb = s.air ? throwerOf(s.side) : null;
       return { side: s.side, name: s.who, last: s.last, pos: s.pos, yards: s.yards, quarter: Math.min(4, Math.floor(s.t * 4) + 1), passer: qb?.name?.last || null };
     });
     const side = (i) => {

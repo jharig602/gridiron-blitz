@@ -62,7 +62,7 @@ import { setAdult, adultLevel, adultLabel, setEvening } from './commentary/gener
 import { createCommentary } from './commentary/index.js';
 import { buildHalftime } from './commentary/halftime.js';
 import { updateTips, clearTip } from './ui/tips.js';
-import { buildPostgame } from './commentary/postgame.js';
+import { boxScore, buildPostgame } from './commentary/postgame.js';
 import { postgameCam, drawPostgame } from './ui/postgame.js';
 import { TEAMS as ALL_TEAMS, TEAMS as TEAMS_ALL, randomTeam, kitFor } from './data/teams.js';
 import { rosterFor, leagueOveralls } from './data/roster.js';
@@ -419,7 +419,7 @@ function fileSeasonGame() {
   const lost = [lostToday(state.squad, 0), lostToday(state.squad, 1)];
   season.recordInjuries({ home: matchup[0], away: matchup[1] }, lost);
   if (cg.playoff) season.recordPlayoffGame(g.score[0], g.score[1]);
-  else season.recordGame(cg.game, g.score[0], g.score[1]);
+  else season.recordGame(cg.game, g.score[0], g.score[1], [boxScore(brain.mem, 0), boxScore(brain.mem, 1)]);
   season.persist();
 }
 
@@ -3933,6 +3933,13 @@ function closeOutPlay(endY) {
   settleSquad();
   state.spoke = false;
   brain.endPlay(state.game, endY, state.teams);
+  const mark = brain.takeRecord();
+  if (mark) {
+    const who = mark.name.toUpperCase();
+    say(mark.round ? `${who}: ${mark.round.toLocaleString('en-US')} CAREER ${mark.say.toUpperCase()}`
+      : `${mark.kind === 'game' ? 'SINGLE GAME' : mark.kind === 'season' ? 'SEASON' : 'ALL-TIME'} RECORD: ${who}`, 3);
+    state.crowdFlash = 2;
+  }
   // Most quiet moments are left for the conversation in the huddle (see `chatter`).
   if (!state.spoke && Math.random() < 0.35) idleChatter();
 }

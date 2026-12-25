@@ -24,11 +24,17 @@ import { emotionFor } from './importance.js';
  * @property {Object}   summary     the play this is about
  */
 
+const MARKS = new Set(['recordBroken', 'recordClimb', 'milestone']);
+
 /**
  * Build the intent for a completed play.
  * Returns null when the play does not deserve a word — which is most of them.
  */
 export function planPostPlay(summary, mem, stories, sit, score, opts = {}) {
+  // A mark that has just fallen is said, however small the play was that did it, and nothing older
+  // gets in front of it.
+  const mark = summary.mark?.fell ? stories.find((s) => MARKS.has(s.tag)) : null;
+  if (mark) score = Math.max(score, COMMENTARY.COLOUR_FLOOR, COMMENTARY.STORY_MIN_SCORE);
   if (score < COMMENTARY.SILENCE_FLOOR && !opts.force) return null;
 
   const facts = factsFor(summary);
@@ -49,8 +55,8 @@ export function planPostPlay(summary, mem, stories, sit, score, opts = {}) {
   let callback = null;
   let category = 'play_by_play';
 
-  const lead = pickLeadStory(stories, summary);
-  if (score >= COMMENTARY.CALLBACK_MIN_SCORE) {
+  const lead = mark || pickLeadStory(stories, summary);
+  if (!mark && score >= COMMENTARY.CALLBACK_MIN_SCORE) {
     const subject = focus[0];
     // Prefer a callback about the player this play is already about.
     const suits = (m) => callbackSuits(m, summary, mem);

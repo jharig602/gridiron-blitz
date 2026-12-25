@@ -190,6 +190,16 @@ function fill(template, intent, teams, storyFirst = false) {
     // through {N} — number words would turn "9-3" into nonsense and 2031 into a sentence.
     .replace(/\{REC\}/g, () => String(d.record ?? ''))
     .replace(/\{YR\}/g, () => String(d.year ?? d.lastTitle ?? d.lastYear ?? ''))
+    // The record book: what the list is, who was above him, how many he has and how far off he is.
+    .replace(/\{WHAT\}/g, () => d.what || 'yards')
+    .replace(/\{WHO\}/g, () => d.who || 'the old record')
+    .replace(/\{SCOPE\}/g, () => d.scope || 'career')
+    .replace(/\{COUNT\}/g, () => String(d.count ?? 0).replace(/\B(?=(\d{3})+$)/g, ','))
+    .replace(/\{NEED\}/g, () => numberWord(d.need ?? 1))
+    .replace(/\{PLACE\}/g, () => ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'][d.place] || 'the top ten')
+    .replace(/\{SEASONS\}/g, () => numberWord(d.seasons ?? 10))
+    .replace(/\{AGE\}/g, () => String(d.age ?? 'his age'))
+    .replace(/\{LINE\}/g, () => d.line || 'a long career')
     .replace(/\{COLLEGE\}/g, () => String(d.college || 'college'))
     .replace(/\{ROUND\}/g, () => String(d.round || 'the playoffs'))
     .replace(/\{P2\}/g, () => (p2 ? mention(p2) : 'the quarterback'))

@@ -19,6 +19,8 @@ import {
   readyDraft, createDraft, draftOrder, runCpuPicks, cpuPick, onTheClock, makePick, boardOf, lookOverall,
   scoutProspect, earnTrips, takeOffer, closeDraft, undrafted, rookieOfTheYear, rookiesOn,
 } from './draft.js';
+import { foundedIn, gameRecords, inReach, oldHands, readyBook, realStats, simStats } from './book.js';
+import { oldTitles } from '../data/legends.js';
 import { save, load, clearSave, hasSave, listSlots, deleteSlot, nextFreeSlot, slotsFull, saveFailed } from './persist.js';
 
 /**
@@ -61,6 +63,7 @@ export function begin(userTeams, seed, mode = 'solo', slot) {
   offseason = null;
   rebuildAll(league);
   readyDraft(league);
+  readyBook(league);
   install();
   save(league);
   return league;
@@ -77,6 +80,8 @@ export function resume(slot) {
   rebuildAll(league);
   // Makes whatever a career from before there were draft classes does not have yet.
   readyDraft(league);
+  // And their years in the league, for one from before there was a record book.
+  readyBook(league);
   install();
   return league;
 }
@@ -132,6 +137,7 @@ export function simOtherGames() {
     // Already decided if a halftime show talked about it. The score it heard is the score.
     const r = g.fh != null ? { hs: g.fh, as: g.fa } : simResult(league.rosters[g.home], league.rosters[g.away], rnd);
     applyResult(league, g, r.hs, r.as);
+    simStats(league, g);
     out.push(g);
   }
   return out;
@@ -141,10 +147,13 @@ export function simOtherGames() {
  * Record a fixture's result — from the real engine, or from the model if it was simmed.
  *
  * Takes the game rather than looking it up, because in a rival career there may be two human
- * fixtures in a week and "the user's game" is ambiguous.
+ * fixtures in a week and "the user's game" is ambiguous. `box` is [home, away], what everybody did in it.
  */
-export function recordGame(g, homeScore, awayScore) {
-  if (g) applyResult(league, g, homeScore, awayScore);
+export function recordGame(g, homeScore, awayScore, box = null) {
+  if (!g || g.played) return;
+  applyResult(league, g, homeScore, awayScore);
+  if (box) realStats(league, g, box);
+  else simStats(league, g);
 }
 
 /**
@@ -170,6 +179,7 @@ export function simFixture(g) {
   const rnd = stream(`user-${league.year}-${league.week}-${g.home}-${league.seed}`);
   const r = simResult(league.rosters[g.home], league.rosters[g.away], rnd);
   applyResult(league, g, r.hs, r.as);
+  simStats(league, g);
   return g;
 }
 
@@ -179,7 +189,7 @@ export function simAllUserGames() {
 }
 
 // The single-franchise names, kept because the solo and co-op paths read better with them.
-export const recordUserGame = (hs, as) => recordGame(userGame(league), hs, as);
+export const recordUserGame = (hs, as, box) => recordGame(userGame(league), hs, as, box);
 export const simUserGame = () => simFixture(userGame(league));
 
 /**
@@ -289,10 +299,12 @@ export function simPlayoffRound() {
 function finishSeason() {
   healAll(league);
   const po = league.playoffs;
+  const final = po.past?.[po.past.length - 1]?.[0];
   league.history.push({
     year: league.year,
     champion: po.champion,
     runnerUp: po.runnerUp,
+    ...(final ? { score: `${Math.max(final.hs, final.as)}-${Math.min(final.hs, final.as)}` } : {}),
     // One record line per human franchise, so a rival career's history reads as a rivalry.
     records: userTeamsOf(league).map((t) => {
       const r = league.records[t];
@@ -456,7 +468,8 @@ export function broadcastContext(homeTeam, awayTeam) {
   const side = (idx) => {
     const rec = league.records[idx] || { w: 0, l: 0, t: 0 };
     const t = TEAMS[idx];
-    const titles = (league.history || []).filter((h) => h.champion === idx);
+    // Before this career began, and in it.
+    const titles = [...oldTitles(t.abbr).map((year) => ({ year })), ...(league.history || []).filter((h) => h.champion === idx)];
     const seeds = po ? po.seeds[t.conf] : null;
     const table = standings(league, t.conf);
     return {
@@ -471,6 +484,11 @@ export function broadcastContext(homeTeam, awayTeam) {
       place: table.findIndex((r) => r.idx === idx) + 1,
       seed: seeds ? seeds.indexOf(idx) + 1 || null : null,
       titles: titles.length,
+      lately: titles.filter((h) => h.year > league.year - 10).length,
+      est: foundedIn(league, idx),
+      // Who could move up the record book today, and the old men of the team.
+      reach: inReach(league, idx),
+      hands: oldHands(league, idx),
       lastTitle: titles.length ? titles[titles.length - 1].year : null,
       // Seasons since they last won it. Null when they never have — a drought needs a start.
       drought: titles.length ? league.year - titles[titles.length - 1].year : null,
@@ -513,6 +531,8 @@ export function broadcastContext(homeTeam, awayTeam) {
       : po && po.round >= PLAYOFF_ROUNDS - 1 ? 'blitzbowl'
         : 'playoff',
     seasonsPlayed: (league.history || []).length,
+    // The single-game marks. They only count when everybody else's do.
+    gameRecords: league.phase === PHASE.REGULAR ? gameRecords(league) : [],
     division: sameDivision(homeTeam, awayTeam) ? divisionName(TEAMS[homeTeam]) : null,
     home: side(homeTeam),
     away: side(awayTeam),

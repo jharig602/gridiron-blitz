@@ -1,3 +1,4 @@
+import { numbers } from './postgame.js';
 import { COMMENTARY, HIT } from '../tuning.js';
 import {
   createMemory, playerMem, remember, useCallback, shiftMomentum, decayMomentum,
@@ -242,7 +243,8 @@ export function createCommentary(speak) {
    */
   function observeRun(runner) {
     if (!summary || !runner) return;
-    if (summary.playType === 'pass') {
+    // A quarterback who never threw it is a runner, and those are rushing yards.
+    if (summary.playType === 'pass' && (summary.passer || summary.receiver)) {
       summary.receiver = summary.receiver || runner;
       return;
     }
@@ -416,6 +418,8 @@ export function createCommentary(speak) {
       pendingSquad.length = 0;
     }
 
+    summary.mark = checkMarks(summary);
+
     const sit = situation(mem, g);
     const stories = detectStories(mem, g, summary);
     lastStories = stories;
@@ -464,6 +468,43 @@ export function createCommentary(speak) {
     return out;
   }
 
+  let fell = null;
+
+  /**
+   * Did anybody on this play just pass somebody in the record book? Each mark falls once. The best of them is
+   * what the play is about; an outright record is also handed to the game, to put on the screen.
+   */
+  function checkMarks(s) {
+    const c = mem.season;
+    if (!c) return null;
+    mem.marks ??= new Set();
+    let best = null;
+    for (const e of new Set([s.passer, s.receiver, s.runner, s.sacker, s.intercepter, ...s.tacklers])) {
+      const p = e?.name && playerMem(mem, e);
+      if (!p) continue;
+      const did = numbers(p);
+      const his = (c[e.team ? 'away' : 'home'].reach || []).filter((m) => m.last === e.name.last && m.first === e.name.first);
+      for (const m of [...his, ...(c.gameRecords || [])]) {
+        const v = Math.round(m.have + (did[m.cat] || 0));
+        const key = `${e.team}-${e.name.last}-${m.kind}-${m.cat}`;
+        if (v <= m.goal) {
+          if (m.kind !== 'game' && m.kind !== 'round' && !best && m.goal + 1 - v <= (/yards/.test(m.say) ? 45 : 1)) best = { ...m, v, need: m.goal + 1 - v, player: e, fell: false };
+          continue;
+        }
+        if (mem.marks.has(key)) continue;
+        mem.marks.add(key);
+        const mark = { ...m, v, player: e, fell: true, name: `${e.name.first} ${e.name.last}` };
+        if (!best?.fell || size(mark) > size(best)) best = mark;
+      }
+    }
+    if (best?.fell && (best.rank === 1 || best.round)) fell = best;
+    if (best?.fell && best.rank === 1) { remember(mem, 'record', { player: best.player, team: best.player.team, weight: 5 }); }
+    return best;
+  }
+  const size = (m) => (m.rank === 1 ? 10 : 0) + { career: 3, season: 2, game: 1, round: 5 }[m.kind] - m.rank / 20;
+  /** The record that has just fallen, once. */
+  const takeRecord = () => { const m = fell; fell = null; return m; };
+
   function creditYards(s) {
     if (s.result === 'incomplete' || s.turnover) return;
     if (s.playType === 'run' && s.runner) {
@@ -506,6 +547,8 @@ export function createCommentary(speak) {
     reset,
     setSeason,
     season: () => mem.season,
+    takeRecord,
+    checkMarks,
     beginPlay,
     endPlay,
     chat,

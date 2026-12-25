@@ -2,6 +2,8 @@ import { RATING_KEYS } from '../data/ratings.js';
 import { SEASON } from '../tuning.js';
 import { TEAMS } from '../data/teams.js';
 import { expand, rebuildAll } from './league.js';
+import { FIELDS } from './book.js';
+import { COLLEGES } from '../data/roster.js';
 
 /**
  * Saving careers to localStorage.
@@ -283,8 +285,13 @@ function strip(league) {
       players: r.players.map(pack),
     })),
     freeAgents: league.freeAgents.map(pack),
+    ...(league.past ? { past: league.past.map(packPast) } : {}),
+    ...(league.gone ? { gone: league.gone.map(packPast) } : {}),
     draftClass: packBoard(league.draftClass),
     draft: packBoard(league.draft),
+    ...(league.h2h ? { h2h: packMet(league.h2h) } : {}),
+    ...(league.picks ? { picks: league.picks.map((k) => PICK.map((f) => k[f])) } : {}),
+    ...(league.draftLog ? { draftLog: league.draftLog.map((d) => ({ ...d, picks: d.picks.map((t) => TAKEN.map((f) => t[f])) })) } : {}),
   };
 }
 
@@ -294,7 +301,16 @@ function strip(league) {
  * happen. So the fourteen ratings go to disk as twenty-eight digits, in RATING_KEYS order, and
  * whatever is true of nearly everybody (no nickname, no traits, not a star) is left out and put back
  * by `unpack`. Older saves, with a list or the names written out, still load.
+ *
+ * And the man himself is a LIST, in FRONT order, with the odd things about him in an object on the end.
+ * Writing "college" and "salary" out seventeen hundred times cost more room than everybody's statistics.
  */
+const SLIP = ['year', 'round', 'pick', 'team', 'thought', 'was'];
+const DRILLS = ['forty', 'shuttle', 'vertical', 'bench', 'wits'];
+const UNITS = ['offense', 'defense'];
+const named = (keys, list) => (Array.isArray(list) ? Object.fromEntries(keys.map((k, i) => [k, list[i]])) : list);
+const FRONT = ['role', 'slot', 'num', 'age', 'college', 'ratings', 'overall', 'height', 'weight', 'unit', 'id', 'years', 'salary'];
+
 function pack({ string, backup, ...p }) {
   const list = RATING_KEYS.map((k) => p.ratings[k]);
   const { num, role, nickname, silly, ...name } = p.name;
@@ -305,14 +321,103 @@ function pack({ string, backup, ...p }) {
   const out = { ...p, name, ratings: list.every((v) => Number.isInteger(v) && v > 9 && v < 100) ? list.join('') : list };
   if (!p.star) delete out.star;
   if (!p.traits?.length) delete out.traits;
+  if (p.log) out.log = packLog(p.log, p.role);
+  // What the scouts thought is of no interest to anybody once he is on a team: see `isProspect`.
+  if (p.drafted || p.known) { delete out.scouted; delete out.board; delete out.intel; }
+  if (p.drafted) out.drafted = SLIP.map((k) => p.drafted[k]);
+  if (p.combine) out.combine = DRILLS.map((k) => p.combine[k]);
+  if (COLLEGES.includes(p.college)) out.college = COLLEGES.indexOf(p.college);
+  if (UNITS.includes(p.unit)) out.unit = UNITS.indexOf(p.unit);
+  const { first, last, ...odd } = name;
+  delete out.name;
+  if (Object.keys(odd).length) out.nm = odd;
+  const row = [first, last];
+  for (const k of FRONT) { row.push(out[k] === undefined ? null : out[k]); delete out[k]; }
+  if (Object.keys(out).length) row.push(out);
+  return row;
+}
+
+function open(list) {
+  if (!Array.isArray(list)) return list;                 // from before
+  const [first, last, ...rest] = list;
+  const { nm, ...odd } = rest[FRONT.length] || {};
+  const p = { name: { first, last, ...nm } };
+  FRONT.forEach((k, i) => { if (rest[i] !== null) p[k] = rest[i]; });
+  Object.assign(p, odd);
+  if (p.drafted) p.drafted = named(SLIP, p.drafted);
+  if (p.combine) p.combine = named(DRILLS, p.combine);
+  if (Number.isInteger(p.college)) p.college = COLLEGES[p.college];
+  p.unit = UNITS[p.unit] ?? p.unit;
+  return p;
+}
+
+/**
+ * SEASONS AS TEXT. One man's year is ten to eighteen characters: the year, the club and the games, a
+ * character each, then his position's own numbers in FIELDS order, one to three characters apiece. Written
+ * out as numbers it was the biggest thing in the save by a distance.
+ */
+const DIGITS = Array.from({ length: 92 }, (_, i) => String.fromCharCode(35 + i)).filter((c) => c !== '\\').join('');
+const BASE = DIGITS.length;
+const WIDE = { py: 3, int: 1, sk: 1, ic: 1, ff: 1, dt: 1 };          // everything else is two
+const LOW = 200;                                                      // a quarterback can finish a year going backwards
+const put = (n, w) => {
+  let v = Math.max(0, Math.min(BASE ** w - 1, Math.round(n) || 0));
+  let out = '';
+  for (let i = 0; i < w; i++) { out = DIGITS[v % BASE] + out; v = Math.floor(v / BASE); }
+  return out;
+};
+const get = (s) => [...s].reduce((n, c) => n * BASE + DIGITS.indexOf(c), 0);
+export const packLog = (log, role) => log.map((r) => put(r.y % BASE, 1) + put(r.t, 1) + put(r.g, 1)
+  + (FIELDS[role] || []).map((f) => put((r[f] || 0) + (f === 'ry' ? LOW : 0), WIDE[f] || 2)).join('')).join('');
+export function openLog(text, role, pro) {
+  if (typeof text !== 'string') return text;
+  const out = [];
+  for (let i = 0; i < text.length;) {
+    const take = (w) => get(text.slice(i, i += w));
+    // The year is kept without its century, so it is the first one that fits after he turned pro.
+    const y = take(1);
+    const r = { y: pro + ((((y - pro) % BASE) + BASE) % BASE), t: take(1), g: take(1) };
+    for (const f of FIELDS[role] || []) r[f] = take(WIDE[f] || 2) - (f === 'ry' ? LOW : 0);
+    out.push(r);
+  }
   return out;
 }
+const PAST = ['id', 'n', 'r', 'num', 'pro', 'to', 'age', 't', 'log', 'last', 'peak', 'hall'];
+const packPast = (m) => PAST.map((k) => (k === 'log' ? packLog(m.log, m.r) : m[k] ?? null));
+function openPast(list) {
+  const m = named(PAST, list);
+  if (!m.hall) delete m.hall;
+  m.log = openLog(m.log, m.r, m.pro);
+  return m;
+}
+
+/** The bulk of what is left: who has beaten whom, next year's picks, and drafts gone by. */
+const packMet = (met) => Object.fromEntries(Object.entries(met).map(([k, m]) => {
+  const [a, b] = k.split('-');
+  return [k, [m.games, m.wins[a] || 0, m.wins[b] || 0, m.lastYear, m.lastWinner, ...(m.lastScore || [])]];
+}));
+const openMet = (met) => Object.fromEntries(Object.entries(met).map(([k, m]) => {
+  if (!Array.isArray(m)) return [k, m];
+  const [a, b] = k.split('-');
+  const [games, x, y, lastYear, lastWinner, ...lastScore] = m;
+  return [k, { games, wins: { ...(x ? { [a]: x } : {}), ...(y ? { [b]: y } : {}) }, lastYear, lastWinner, lastScore }];
+}));
+const PICK = ['id', 'year', 'round', 'from', 'owner'];
+const TAKEN = ['team', 'round', 'pick', 'id', 'name', 'role', 'board', 'thought', 'overall'];
 const packBoard = (b) => (b?.prospects ? { ...b, prospects: b.prospects.map(pack) } : b);
 
 function unpack(league) {
+  league.rosters.forEach((r) => { r.players = r.players.map(open); });
+  league.freeAgents = (league.freeAgents || []).map(open);
+  for (const b of [league.draftClass, league.draft]) if (b?.prospects) b.prospects = b.prospects.map(open);
+  for (const k of ['past', 'gone']) if (league[k]) league[k] = league[k].map(openPast);
+  if (league.h2h) league.h2h = openMet(league.h2h);
+  if (league.picks) league.picks = league.picks.map((k) => named(PICK, k));
+  for (const d of league.draftLog || []) d.picks = d.picks.map((t) => named(TAKEN, t));
   const men = [...league.rosters.flatMap((r) => r.players), ...(league.freeAgents || []),
     ...(league.draftClass?.prospects || []), ...(league.draft?.prospects || [])];
   for (const p of men) {
+    if (p.log) p.log = openLog(p.log, p.role, p.pro);
     if (typeof p.ratings === 'string') p.ratings = p.ratings.match(/\d\d/g).map(Number);
     p.name = { num: p.num, role: p.role, nickname: null, silly: false, ...p.name };
     p.star ??= false;

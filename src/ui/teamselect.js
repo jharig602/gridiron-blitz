@@ -184,7 +184,7 @@ export function drawTeamSelect(ctx, sel, time, career = false) {
   const star = roster.players.find((p) => p.star)
     || roster.players.slice().sort((a, b) => b.overall - a.overall)[0];
   const ovrColor = roster.overall >= 82 ? '#8fd6a0' : roster.overall <= 73 ? '#ff8a6b' : '#dfe6f0';
-  boldText(ctx, `${divisionName(cur).toUpperCase()}  ·  OVR ${roster.overall}  ${cur.bias}`, VIEW_W / 2 - 230, baseY, 19, ovrColor, 'right');
+  boldText(ctx, `EST. ${cur.est}  ·  ${divisionName(cur).toUpperCase()}  ·  OVR ${roster.overall}  ${cur.bias}`, VIEW_W / 2 - 230, baseY, 16, ovrColor, 'right');
   if (star) {
     boldText(ctx, `★ ${star.role} ${star.name.last.toUpperCase()} ${star.overall}`,
       VIEW_W / 2 + 230, baseY, 19, '#ffd23f', 'left');
