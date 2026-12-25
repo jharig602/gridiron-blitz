@@ -1,4 +1,5 @@
 import { SAGAS } from './sagas.js';
+import { CREW_TALK } from './crewtalk.js';
 
 /**
  * THE BROADCAST CREWS. Who is in the two chairs, how they sound, what they look like at the
@@ -12,6 +13,9 @@ import { SAGAS } from './sagas.js';
  * `<...>` marks a word that is only there in adult mode, softened to the level it is set to.
  *
  * `match` picks an installed system voice, `natural` a better one if NATURAL VOICES is on.
+ * `own` is that announcer's natural voice and nobody else's. `manner` is how they carry themselves, 1
+ * being ordinary: `heat` how much a big play gets into the voice, `settle` how far the end of a thought
+ * slows and drops, `lift` how much a question rises, `wander` how uneven they are.
  * `look` is read by gl/studio.js.
  */
 export const CREWS = [
@@ -20,12 +24,12 @@ export const CREWS = [
     title: 'STEELE & REX',
     blurb: 'The loud ones. An old pro and an old linebacker.',
     pbp: {
-      name: 'CHIP STEELE', short: 'CHIP', call: 'Chip', color: '#ffd44d', rate: 1.13, pitch: 1.02,
+      name: 'CHIP STEELE', short: 'CHIP', call: 'Chip', color: '#ffd44d', rate: 1.13, pitch: 1.03, manner: { heat: 1.1, settle: 0.8, lift: 1, wander: 0.8 },
       match: /david|guy|alex|daniel|james|google us/i, own: /\bguy\b/i, natural: /guy|andrew|christopher/i,
       look: { suit: '#2b4a86', shirt: '#eef2fa', tie: '#d8323c', skin: '#e2ac86', hair: '#5a4632', style: 'side', w: 1 },
     },
     color: {
-      name: 'BIG DADDY REX', short: 'REX', call: 'Rex', color: '#ff7a45', rate: 1.0, pitch: 0.86, slang: true,
+      name: 'BIG DADDY REX', short: 'REX', call: 'Rex', color: '#ff7a45', rate: 1.0, pitch: 0.84, manner: { heat: 1.45, settle: 1, lift: 0.8, wander: 1.3 }, slang: true,
       match: /mark|richard|george|james|paul|male/i, own: /\beric\b/i, natural: /eric|roger|steffan/i,
       look: { suit: '#7a2430', shirt: '#1c1c22', tie: '#ffce3a', skin: '#8a5a3a', hair: '#1c1714', style: 'bald', beard: true, w: 1.22 },
     },
@@ -59,12 +63,12 @@ export const CREWS = [
     title: 'QUICK & TANK',
     blurb: 'She talks fast. He thinks everybody should block more.',
     pbp: {
-      name: 'DEE QUICK', short: 'DEE', call: 'Dee', color: '#7fe0ff', rate: 1.2, pitch: 1.05,
+      name: 'DEE QUICK', short: 'DEE', call: 'Dee', color: '#7fe0ff', rate: 1.24, pitch: 1.06, manner: { heat: 0.8, settle: 0.2, lift: 1.2, wander: 0.7 },
       match: /zira|samantha|susan|victoria|google us/i, own: /\baria\b/i, natural: /aria|jenny|michelle|ava|emma/i, woman: true,
       look: { suit: '#1f7a78', shirt: '#f4f6f8', tie: null, skin: '#a06a46', hair: '#241a18', style: 'long', w: 0.9 },
     },
     color: {
-      name: 'TANK MOLINA', short: 'TANK', call: 'Tank', color: '#9be15d', rate: 1.04, pitch: 0.84, slang: true,
+      name: 'TANK MOLINA', short: 'TANK', call: 'Tank', color: '#9be15d', rate: 0.98, pitch: 0.82, manner: { heat: 0.9, settle: 1.6, lift: 0.9, wander: 1.4 }, slang: true,
       match: /david|mark|paul|alex/i, own: /\broger\b/i, natural: /brian|steffan|roger/i,
       look: { suit: '#3c5a34', shirt: '#f2efe6', tie: '#e08a2c', skin: '#c98f63', hair: '#2a1d16', style: 'crop', beard: true, w: 1.3 },
     },
@@ -102,12 +106,12 @@ export const CREWS = [
     title: 'BOONE & EARL',
     blurb: 'Small-town radio. Somehow they let them on television.',
     pbp: {
-      name: 'GRADY BOONE', short: 'GRADY', call: 'Grady', color: '#ffc27a', rate: 1.02, pitch: 0.95, slang: true,
+      name: 'GRADY BOONE', short: 'GRADY', call: 'Grady', color: '#ffc27a', rate: 0.99, pitch: 0.95, manner: { heat: 0.7, settle: 1.5, lift: 1.1, wander: 1 }, slang: true,
       match: /mark|david|alex|james/i, own: /\bchristopher\b/i, natural: /christopher|eric|guy/i,
       look: { suit: '#8a6a3c', shirt: '#f3ead2', tie: '#3d5a2c', skin: '#e6b592', hair: '#c9c4ba', style: 'side', w: 1.05 },
     },
     color: {
-      name: 'COUSIN EARL', short: 'EARL', call: 'Earl', color: '#e3a0ff', rate: 0.95, pitch: 0.92, slang: true,
+      name: 'COUSIN EARL', short: 'EARL', call: 'Earl', color: '#e3a0ff', rate: 0.92, pitch: 0.94, manner: { heat: 0.55, settle: 1.9, lift: 1.3, wander: 1.5 }, slang: true,
       match: /david|richard|paul|mark/i, own: /\bsteffan\b/i, natural: /roger|brian|andrew/i,
       look: { suit: '#5a3c68', shirt: '#cfd8e6', tie: null, skin: '#e2a27c', hair: '#8a4f26', style: 'cap', beard: true, w: 1.12 },
     },
@@ -147,12 +151,12 @@ export const CREWS = [
     title: 'ASHWORTH & SAL',
     blurb: 'A cricket man who lost a bet, and the bar owner who won it.',
     pbp: {
-      name: 'PIP ASHWORTH', short: 'PIP', call: 'Pip', color: '#c9d6ff', rate: 1.08, pitch: 1.06,
+      name: 'PIP ASHWORTH', short: 'PIP', call: 'Pip', color: '#c9d6ff', rate: 1.07, pitch: 1.08, manner: { heat: 1.6, settle: 0.6, lift: 1.9, wander: 1.4 },
       match: /george|hazel|daniel|ryan|google uk/i, own: /\bryan\b/i, natural: /ryan|thomas/i, accent: /en-gb/i,
       look: { suit: '#5b6470', shirt: '#dfe9ff', tie: '#7a2a5a', skin: '#f0c4a6', hair: '#a8622e', style: 'side', glasses: true, w: 0.92 },
     },
     color: {
-      name: 'SAL DEMARCO', short: 'SAL', call: 'Sal', color: '#ff9f9f', rate: 1.1, pitch: 0.9, slang: true,
+      name: 'SAL DEMARCO', short: 'SAL', call: 'Sal', color: '#ff9f9f', rate: 1.13, pitch: 0.9, manner: { heat: 1.15, settle: 0.5, lift: 1.4, wander: 1.1 }, slang: true,
       match: /mark|david|paul|alex/i, own: /\bliam\b/i, natural: /guy|eric|steffan/i,
       look: { suit: '#26262c', shirt: '#26262c', tie: null, skin: '#d99f75', hair: '#17130f', style: 'slick', chain: true, w: 1.1 },
     },
@@ -193,12 +197,12 @@ export const CREWS = [
     blurb: 'The big-game crew. They get the primetime games.',
     elite: true,
     pbp: {
-      name: 'STERLING VOSS', short: 'VOSS', call: 'Sterling', color: '#ffe9a8', rate: 1.05, pitch: 0.92,
+      name: 'STERLING VOSS', short: 'VOSS', call: 'Sterling', color: '#ffe9a8', rate: 0.98, pitch: 0.9, manner: { heat: 1.5, settle: 2, lift: 0.7, wander: 0.5 },
       match: /david|daniel|alex|james/i, own: /\bandrew\b/i, natural: /andrew|christopher|guy/i,
       look: { suit: '#14161e', shirt: '#ffffff', tie: '#c8a24a', skin: '#d8a27e', hair: '#b9bcc4', style: 'swept', w: 1.02 },
     },
     color: {
-      name: 'WALT OKAFOR', short: 'WALT', call: 'Walt', color: '#8fd0ff', rate: 1.07, pitch: 0.95,
+      name: 'WALT OKAFOR', short: 'WALT', call: 'Walt', color: '#8fd0ff', rate: 1.05, pitch: 0.97, manner: { heat: 0.45, settle: 0.9, lift: 0.8, wander: 0.4 },
       match: /mark|richard|paul|guy/i, own: /\bbrian\b/i, natural: /brian|eric|roger/i,
       look: { suit: '#22304e', shirt: '#dfe6f2', tie: '#8fd0ff', skin: '#5f3d2a', hair: '#17120f', style: 'crop', glasses: true, w: 1.04 },
     },
@@ -237,6 +241,10 @@ export const CREWS = [
 
 for (const c of CREWS) {
   const extra = SAGAS[c.id];
+  for (const [key, entry] of Object.entries(CREW_TALK[c.id])) {
+    const mine = c.lines[key] ??= {};
+    for (const [column, list] of Object.entries(entry)) mine[column] = [...(mine[column] || []), ...list];
+  }
   c.opens = [c.open, ...extra.open];
   c.idle = [...c.idle, ...extra.idle];
   /** Whole stories, each in instalments. A game gets one of them. */

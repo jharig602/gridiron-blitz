@@ -235,7 +235,7 @@ function pickVoices() {
       || free(local).find(kin) || free(local)[0] || local[0] || people[0];
     seat.voice = voice;
     // A voice that already sounds like a person is only spoiled by bending it.
-    if (best) seat.pitch = 1 + (base.pitch - 1) * 0.25;
+    if (best) seat.pitch = 1 + (base.pitch - 1) * 0.45;
     // A deep part in a woman's voice sounds mangled, not deep.
     else if (!seat.woman && FEMININE.test(voice.name)) seat.pitch = Math.max(base.pitch, 0.9);
     taken.push(voice);

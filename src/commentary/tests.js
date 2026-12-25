@@ -10,7 +10,7 @@ import { COMMENTARY } from '../tuning.js';
 import { feed, sample, setCrude, seatCrew } from '../game/announcer.js';
 import { CALLS, FLOW } from '../data/calls.js';
 import { CREWS, onAir } from '../data/crews.js';
-import { fillSlots, segmentsOf, spice } from '../data/phrasebook.js';
+import { fillSlots, segmentsOf, spread, spice } from '../data/phrasebook.js';
 import { TALK_LINES, createBanter } from './banter.js';
 import { severity, saltAllows, tone, SALT_MAX } from '../data/salt.js';
 import { adultLevel, adultSetting, setAdultLevel, setAdult, setEvening, BAR_NIGHT } from './generator.js';
@@ -649,7 +649,14 @@ export function runCommentaryTests() {
   // 18. THE CALL SHEET. Every variant of every call, every crew's own, and all the bar talk.
   {
     const calls = everyCall();
-    const text = (v) => segmentsOf(v).flat();
+    // Every announcer is a person, with a hundred ways of their own to call an ordinary game.
+    for (const crew of CREWS) {
+      for (const [who, columns] of [['pbp', ['lines', 'salty']], ['color', ['answer', 'saltyAnswer']]]) {
+        const own = new Set(Object.values(crew.lines).flatMap((e) => columns.flatMap((c) => (e[c] || []).flatMap((v) => segmentsOf(v).flat()))));
+        check(`18. ${crew[who].name} has a hundred lines of their own`, own.size >= 100, `${own.size}`);
+      }
+    }
+    const text = (v) => segmentsOf(v).flat().flatMap(spread);
     const slots = new Set(Object.keys(FACTS));
     const all = calls.flatMap((c) => text(c.variant).map((t) => ({ ...c, t })));
     const talk = TALK_LINES().flat().map((t) => ({ from: 'talk', t: t.replace(/^[pc]: /, '') }));
@@ -813,7 +820,7 @@ export function runGrammarTest(samplesPerFamily = 400) {
   // this test, which is how "And he pitches it let him run." and a batch of lowercase sentence
   // starts reached a real game. They are shaped differently — a map of keys, each with pbp and
   // answer pools — so they are flattened into the same {id, parts} form here.
-  for (const { from, key, column, variant } of everyCall()) banks.push([from, [{ id: `${key}.${column}`, parts: segmentsOf(variant), slots: FACTS }]]);
+  for (const { from, key, column, variant } of everyCall()) banks.push([from, [{ id: `${key}.${column}`, parts: segmentsOf(variant).map((s) => s.flatMap(spread)), slots: FACTS }]]);
 
   const SUBS = {
     '{P}': 'Rivers', '{P2}': 'Prescott', '{T}': 'Stampede', '{T2}': 'Riptide',

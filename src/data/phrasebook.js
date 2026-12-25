@@ -77,6 +77,24 @@ export function segmentsOf(v) {
 }
 
 /**
+ * SWAPS. `That (hole|gap|lane) was (shut|closed).` is one line written once and said six ways. Every
+ * pairing has to be a sentence. `spread` lists them all, for the tests.
+ */
+const SWAP = /\(([^()|]*(?:\|[^()|]*)+)\)/;
+export function vary(text, rnd = Math.random) {
+  let s = text;
+  for (let m = SWAP.exec(s); m; m = SWAP.exec(s)) {
+    const ways = m[1].split('|');
+    s = s.slice(0, m.index) + ways[Math.floor(rnd() * ways.length)] + s.slice(m.index + m[0].length);
+  }
+  return s;
+}
+export function spread(text) {
+  const m = SWAP.exec(text);
+  return m ? m[1].split('|').flatMap((w) => spread(text.slice(0, m.index) + w + text.slice(m.index + m[0].length))) : [text];
+}
+
+/**
  * Compose one line from a list of variants, or null when nothing fits. Returns { text, used }:
  * nothing is marked as heard until somebody actually says it — see `commit`.
  */
@@ -99,12 +117,12 @@ export function compose(variants, slots, tags, rnd = Math.random) {
   let at = rnd() * total;
   const [v, segs] = pool.find((p) => (at -= p[2]) <= 0) || pool[pool.length - 1];
   const picked = segs.map((s) => freshest(s, slots, rnd));
-  return { text: tidy(picked.join('')), used: [v, ...picked.filter(Boolean)] };
+  return { text: tidy(vary(picked.join(''), rnd)), used: [v, ...picked.filter(Boolean)] };
 }
 /** One line from bare segments whose slots are filled elsewhere: the commentary bank's own form. */
 export function assembleFresh(parts, rnd = Math.random) {
   const picked = parts.map((s) => freshest(s, null, rnd) || '');
-  return { text: tidy(picked.join('')), used: picked.filter(Boolean) };
+  return { text: tidy(vary(picked.join(''), rnd)), used: picked.filter(Boolean) };
 }
 export function commit(line) { turn++; line.used.forEach(mark); }
 

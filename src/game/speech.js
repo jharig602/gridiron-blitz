@@ -73,21 +73,24 @@ export function breaths(line) {
   return out;
 }
 
+const PLAIN = { heat: 1, settle: 1, lift: 1, wander: 1 };
+
 /**
  * How one breath is delivered. `energy` 0 is two men chatting at a desk, 1 is a touchdown.
  */
 export function delivery(text, seat, energy, i, n, wobble = 0) {
   const shout = /!/.test(text);
   const ask = /\?/.test(text);
-  let rate = seat.rate * (0.96 + energy * 0.16);
-  let pitch = seat.pitch * (0.98 + energy * 0.1);
-  if (shout) { rate *= 1.05; pitch *= 1.07; }
-  if (ask) pitch *= 1.06;
+  const { heat, settle, lift, wander } = seat.manner || PLAIN;
+  let rate = seat.rate * (0.96 + energy * 0.16 * heat);
+  let pitch = seat.pitch * (0.98 + energy * 0.1 * heat);
+  if (shout) { rate *= 1 + 0.05 * heat; pitch *= 1 + 0.07 * heat; }
+  if (ask) pitch *= 1 + 0.06 * lift;
   // A man slows down and settles at the end of a thought.
-  if (n > 1 && i === n - 1 && !shout && !ask) { rate *= 0.95; pitch *= 0.96; }
+  if (n > 1 && i === n - 1 && !shout && !ask) { rate *= 1 - 0.05 * settle; pitch *= 1 - 0.04 * settle; }
   if (text.length < 16 && !shout) rate *= 0.93;
-  rate *= 1 + wobble * 0.045;
-  pitch *= 1 + wobble * 0.035;
+  rate *= 1 + wobble * 0.045 * wander;
+  pitch *= 1 + wobble * 0.035 * wander;
   return { rate: clamp(rate, 0.6, 1.7), pitch: clamp(pitch, 0.6, 1.5), volume: clamp((seat.volume ?? 1) * (0.86 + energy * 0.14 + (shout ? 0.05 : 0)), 0, 1) };
 }
 
