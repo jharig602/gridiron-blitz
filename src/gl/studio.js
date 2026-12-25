@@ -54,7 +54,7 @@ function buildSet(home) {
     for (let k = 0; k < 3; k++) box(s * 0.92 - 0.16 + k * 0.03, -0.52 + k * 0.02, FLOOR + 0.901 + k * 0.004, s * 0.92 + 0.13 + k * 0.03, -0.26 + k * 0.02, FLOOR + 0.904 + k * 0.004, [0.82, 0.82, 0.8]);
     b.tube([[C[0] + s * 1.42, C[1] - 0.34, FLOOR + 0.9], [C[0] + s * 1.42, C[1] - 0.34, FLOOR + 1.04]], 0.055, s < 0 ? [0.8, 0.8, 0.78] : main.map((k) => 0.1 + k), 14);
     // A chair back behind each man.
-    box(s * 0.92 - 0.27, 0.34, FLOOR + 0.55, s * 0.92 + 0.27, 0.42, FLOOR + 1.22, [0.025, 0.025, 0.03]);
+    box(s * 0.92 - 0.27, 0.34, FLOOR + 0.6, s * 0.92 + 0.27, 0.42, FLOOR + 1.42, [0.025, 0.025, 0.03]);
   }
   // The frame round the screen, and a light tower either side of it.
   box(-3.3, 2.0, FLOOR + 0.35, 3.3, 2.2, FLOOR + 2.62, dark);
@@ -179,7 +179,7 @@ export function createStudio(scene) {
         const glance = on ? (Math.sin(ht.t * 0.9 + m.x) > 0.55 ? 0.75 : 0.12) : speaking ? 0.85 : 0.1;
         m.look = lerp(m.look, glance * other, Math.min(1, dt * 5));
         animateCivilian(m.rig, 'seated', dt, { heading: Math.PI, talk: m.talk, look: m.look, nod: !on && speaking && ht.lineT % 3.4 < 0.7 ? 1 : 0 });
-        solve(m.rig, { x: C[0] + m.x, y: C[1] + 0.16, z: FLOOR, height: 1.9 + m.w * 0.08, girth: m.w, head: 1.0 + m.w * 0.06 });
+        solve(m.rig, { x: C[0] + m.x, y: C[1] + 0.15, z: FLOOR, height: 1.9 + m.w * 0.08, girth: m.w, head: 1.0 + m.w * 0.06 });
         m.blink -= dt;
         if (m.blink < -0.12) m.blink = 1.6 + Math.random() * 3.6;
         const open = on ? clamp(mouth, 0, 1) : 0;
@@ -206,14 +206,14 @@ export function createStudio(scene) {
         at = [C[0], C[1], lerp(2.4, 1.55, k)];
         fov = 0.66;
       } else if (shot === 'two') {
-        eye = [C[0] + Math.sin(p * 0.15) * 0.3, C[1] - 4.5 + p * 0.03, 1.95];
-        at = [C[0], C[1], 1.5];
+        eye = [C[0] + Math.sin(p * 0.15) * 0.3, C[1] - 4.5 + p * 0.03, 2.03];
+        at = [C[0], C[1], 1.57];
         fov = 0.58;
       } else {
         const s = shot === 'pbp' ? -1 : 1;
         // He sits in his own third of the picture and leaves the other two for the graphic.
-        eye = [C[0] + s * 0.34, C[1] - 3.4 + Math.min(p, 9) * 0.035, 1.86];
-        at = [C[0] + s * 0.36, C[1], 1.63];
+        eye = [C[0] + s * 0.34, C[1] - 3.4 + Math.min(p, 9) * 0.035, 1.95];
+        at = [C[0] + s * 0.36, C[1], 1.73];
         fov = 0.47;
       }
 

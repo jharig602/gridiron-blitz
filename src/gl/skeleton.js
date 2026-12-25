@@ -28,7 +28,10 @@ const FPL = 25;     // foot pitch, toe up +
 const FPR = 26;
 const ELB = 27;     // how far the elbows are thrown out
 const KNE = 28;     // how far the knees are
-const N = 29;
+const ROLL = 29;    // how far each hand is turned over, left then right: 0 is thumb up, 1.57 palm down
+const PALM_DOWN = 1.5;
+const TUCK = 31;    // and how far each elbow is brought in from where ELB has it
+const N = 33;
 
 export const MODEL_H = 2.03;
 export const BONE_COUNT = BONES.length;
@@ -658,6 +661,15 @@ function limbIK(a, t, l1, l2, pole, flip) {
   return { j, end, R1, R2 };
 }
 
+/** A hand turned over at the wrist. The flatter the palm, the more level the hand, the way one lies on a table. */
+function turned(R, s, roll) {
+  const flat = clamp(roll / PALM_DOWN, 0, 1);
+  const up = norm([R[2], R[5], R[8] * (1 - flat)]);
+  const X = norm(cross([R[1], R[4], R[7]], up));
+  const Y = cross(up, X);
+  return mul3([X[0], Y[0], up[0], X[1], Y[1], up[1], X[2], Y[2], up[2]], rotZ(s * roll));
+}
+
 /**
  * Write one body's bone matrices (three texels each) into `rig.out`.
  * `o`: { x, y, z, height, girth, head } in yards; head is the BIG HEADS scale.
@@ -688,12 +700,12 @@ export function solve(rig, o) {
     // Arm. The elbow goes down and back, and out by as much as the pose asks.
     const sh = fromChest(tr, SH[0] * s * g, SH[1], SH[2]);
     const hi = L ? HL : HR;
-    const out = p[ELB];
+    const out = p[ELB] * (1 - p[TUCK + !L]);
     const pole = [0, 1, 2].map((i) => crossR[i] * s * out - chestF[i] * 0.6 - chestU[i] * (0.75 - out * 0.3));
     const A = limbIK(sh, [p[hi], p[hi + 1], p[hi + 2]], UARM, FARM, pole, true);
     R[L ? B.uarmL : B.uarmR] = A.R1; P[L ? B.uarmL : B.uarmR] = sh;
     R[L ? B.farmL : B.farmR] = A.R2; P[L ? B.farmL : B.farmR] = A.j;
-    R[L ? B.handL : B.handR] = A.R2; P[L ? B.handL : B.handR] = A.end;
+    R[L ? B.handL : B.handR] = p[ROLL + !L] ? turned(A.R2, s, p[ROLL + !L]) : A.R2; P[L ? B.handL : B.handR] = A.end;
     // Leg. The knee goes forward and a little out.
     const hipv = apply3(tr.pel, [HIP[0] * s * (0.7 + 0.3 * g), 0, HIP[2]]);
     const hip = [p[PEL] + hipv[0], p[PEL + 1] + hipv[1], p[PEL + 2] + hipv[2]];
@@ -764,6 +776,11 @@ export function solve(rig, o) {
 // PEOPLE WHO ARE NOT PLAYING
 // =================================================================================================
 
+// The height of the chairs, and of a wrist lying on the desk, in model units. Measured, so that nobody's
+// sleeves or fingers go through the top of it: check all ten of them if either moves.
+const SEAT_Z = 0.87;
+const DESK_Z = 0.985;
+
 /**
  * A civilian: an official, a coach, an announcer. `act` picks what he is doing.
  * `talk` 0..1 is how animated he is; `look` is a yaw to turn his head to.
@@ -778,7 +795,7 @@ export function animateCivilian(rig, act, dt, { talk = 0, look = 0, heading = 0,
   let dur = 0.3;
   if (act === 'seated') {
     // Behind the desk: forearms on it, leaning in, hands going when he is making a point.
-    p[PEL + 2] = 0.62;
+    p[PEL + 2] = SEAT_Z;
     set3(p, FL, -0.17, 0.42, ANKLE);
     set3(p, FR, 0.17, 0.42, ANKLE);
     p[PIT] = -0.05 - 0.05 * talk;
@@ -788,11 +805,20 @@ export function animateCivilian(rig, act, dt, { talk = 0, look = 0, heading = 0,
     p[CPIT + 2] = look * 0.22;
     p[HPIT + 1] = look * 0.6 + Math.sin(t * 1.3 + s) * 0.05;
     p[HPIT] = 0.08 + Math.sin(t * 3.7 + s) * 0.05 * talk + Math.sin(t * 5.1) * 0.03 * talk + nod * Math.sin(t * 6) * 0.07;
-    const beat = Math.max(0, Math.sin(t * 2.6 + s)) * talk;
-    const beat2 = Math.max(0, Math.sin(t * 2.6 + s + 2.2)) * talk;
-    set3(p, HL, -0.21 - beat2 * 0.1, 0.53 - beat2 * 0.05, 0.955 + beat2 * 0.26);
-    set3(p, HR, 0.2 + beat * 0.12, 0.54 - beat * 0.05, 0.955 + beat * 0.3);
-    p[ELB] = 0.42;
+    // One hand makes most of the points and now and then they both do. In between they lie on the desk, with
+    // the elbows out past the edge of it, so no part of an arm goes through the top.
+    const up = (at, speed) => ease((Math.sin(t * speed + s + at) - 0.05) * 1.5) * talk;
+    const gl = up(2.4, 1.55);
+    const gr = up(0, 2.1);
+    const chop = Math.sin(t * 8.5 + s) * 0.022;
+    const y = 0.35 + 0.03 * Math.sin(s * 5);
+    set3(p, HL, -0.18 - gl * 0.17, y + gl * 0.08, DESK_Z + gl * (0.24 + chop));
+    set3(p, HR, 0.18 + gr * 0.18, y + 0.02 + gr * 0.07, DESK_Z + gr * (0.27 - chop));
+    p[ELB] = 1;
+    p[ROLL] = PALM_DOWN * (1 - gl);
+    p[ROLL + 1] = PALM_DOWN * (1 - gr);
+    p[TUCK] = 0.85 * gl;
+    p[TUCK + 1] = 0.85 * gr;
   } else {
     p[PEL + 2] = 0.98 + Math.sin(t * 1.8 + s) * 0.005;
     p[PEL] = Math.sin(t * 0.5 + s) * 0.03;

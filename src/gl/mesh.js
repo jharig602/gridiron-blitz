@@ -234,26 +234,27 @@ function legs(b, { pants = M.PANTS, sock = M.SOCK, cut = 0.47, slim = 1 } = {}) 
   }
 }
 
-function arms(b, { sleeve = 1.335, thick = 1, cuffMat = M.ARM } = {}) {
+function arms(b) {
+  const sleeve = 1.335;
+  const cuffMat = M.ARM;
   for (const s of [-1, 1]) {
     const x = 0.31 * s;
     const u = s < 0 ? B.uarmL : B.uarmR;
     const f = s < 0 ? B.farmL : B.farmR;
     const h = s < 0 ? B.handL : B.handR;
-    const k = thick;
     b.loft([
-      { p: [x * 0.96, 0, 1.545], rx: 0.07 * k, ry: 0.08 * k, mat: M.JERSEY, b0: B.chest, b1: u, w: 0.6 },
-      { p: [x, 0, 1.47], rx: 0.09 * k, ry: 0.097 * k, mat: M.JERSEY, b0: u },
-      { p: [x, 0, 1.39], rx: 0.09 * k, ry: 0.096 * k, mat: M.JERSEY, b0: u },
-      { p: [x, 0, sleeve], rx: 0.086 * k, ry: 0.092 * k, mat: M.JERSEY, b0: u },
-      { p: [x, 0, sleeve], rx: 0.071 * k, ry: 0.077 * k, mat: cuffMat, b0: u },
-      { p: [x, 0.004, Math.min(sleeve - 0.02, 1.27)], rx: 0.069 * k, ry: 0.076 * k, mat: cuffMat, b0: u },
-      { p: [x, 0, 1.215], rx: 0.058 * k, ry: 0.063 * k, mat: cuffMat, b0: u, b1: f, w: 0.25 },
-      { p: [x, -0.004, 1.18], rx: 0.055 * k, ry: 0.059 * k, mat: cuffMat, b0: u, b1: f, w: 0.55 },
-      { p: [x, 0, 1.14], rx: 0.058 * k, ry: 0.059 * k, mat: cuffMat, b0: u, b1: f, w: 0.9 },
-      { p: [x, 0, 1.07], rx: 0.056 * k, ry: 0.055 * k, mat: cuffMat, b0: f },
-      { p: [x, 0, 0.97], rx: 0.043 * k, ry: 0.043 * k, mat: cuffMat, b0: f },
-      { p: [x, 0, 0.935], rx: 0.039 * k, ry: 0.039 * k, mat: M.GLOVE, b0: f },
+      { p: [x * 0.96, 0, 1.545], rx: 0.07, ry: 0.08, mat: M.JERSEY, b0: B.chest, b1: u, w: 0.6 },
+      { p: [x, 0, 1.47], rx: 0.09, ry: 0.097, mat: M.JERSEY, b0: u },
+      { p: [x, 0, 1.39], rx: 0.09, ry: 0.096, mat: M.JERSEY, b0: u },
+      { p: [x, 0, sleeve], rx: 0.086, ry: 0.092, mat: M.JERSEY, b0: u },
+      { p: [x, 0, sleeve], rx: 0.071, ry: 0.077, mat: cuffMat, b0: u },
+      { p: [x, 0.004, 1.27], rx: 0.069, ry: 0.076, mat: cuffMat, b0: u },
+      { p: [x, 0, 1.215], rx: 0.058, ry: 0.063, mat: cuffMat, b0: u, b1: f, w: 0.25 },
+      { p: [x, -0.004, 1.18], rx: 0.055, ry: 0.059, mat: cuffMat, b0: u, b1: f, w: 0.55 },
+      { p: [x, 0, 1.14], rx: 0.058, ry: 0.059, mat: cuffMat, b0: u, b1: f, w: 0.9 },
+      { p: [x, 0, 1.07], rx: 0.056, ry: 0.055, mat: cuffMat, b0: f },
+      { p: [x, 0, 0.97], rx: 0.043, ry: 0.043, mat: cuffMat, b0: f },
+      { p: [x, 0, 0.935], rx: 0.039, ry: 0.039, mat: M.GLOVE, b0: f },
       { p: [x, 0, 0.9], rx: 0.036, ry: 0.043, mat: M.GLOVE, b0: f, b1: h, w: 0.6 },
       { p: [x, 0.005, 0.85], rx: 0.034, ry: 0.056, mat: M.GLOVE, b0: h, e: 2.6 },
       { p: [x, 0.008, 0.79], rx: 0.03, ry: 0.055, mat: M.GLOVE, b0: h, e: 2.8 },
@@ -261,6 +262,39 @@ function arms(b, { sleeve = 1.335, thick = 1, cuffMat = M.ARM } = {}) {
     ], { segs: 12, capA: false });
     // A thumb. One small lump is the difference between a hand and a paddle.
     b.tube([[x - 0.012 * s, 0.045, 0.865], [x - 0.02 * s, 0.075, 0.83], [x - 0.02 * s, 0.082, 0.795]], [0.018, 0.016, 0.009], M.GLOVE, h, 6);
+  }
+}
+
+/**
+ * Arms in long sleeves, for anybody not playing. The cloth has to turn the elbow with the arm inside it, so it
+ * goes from the upper arm to the forearm a ring at a time, and stops at a shirt cuff. Real fingers: at the
+ * halftime desk the hands are half the picture.
+ */
+function sleeves(b) {
+  for (const s of [-1, 1]) {
+    const x = 0.31 * s;
+    const u = s < 0 ? B.uarmL : B.uarmR;
+    const f = s < 0 ? B.farmL : B.farmR;
+    const h = s < 0 ? B.handL : B.handR;
+    const ring = (z, r, w, y = 0) => ({ p: [x, y, z], rx: r * 0.95, ry: r, mat: M.JERSEY, b0: u, b1: f, w });
+    b.loft([
+      { p: [x * 0.96, 0, 1.545], rx: 0.054, ry: 0.062, mat: M.JERSEY, b0: B.chest, b1: u, w: 0.6 },
+      ring(1.47, 0.071, 0), ring(1.39, 0.069, 0), ring(1.31, 0.064, 0), ring(1.26, 0.061, 0.06),
+      ring(1.225, 0.06, 0.2), ring(1.2, 0.06, 0.36, -0.002), ring(1.18, 0.061, 0.5, -0.004), ring(1.16, 0.06, 0.64, -0.002),
+      ring(1.135, 0.059, 0.8), ring(1.1, 0.058, 0.94), ring(1.05, 0.055, 1), ring(1.0, 0.051, 1), ring(0.957, 0.048, 1),
+      ring(0.954, 0.039, 1), ring(0.932, 0.038, 1),
+      { p: [x, 0, 0.931], rx: 0.029, ry: 0.034, mat: M.GLOVE, b0: f },
+      { p: [x, 0, 0.9], rx: 0.026, ry: 0.036, mat: M.GLOVE, b0: f, b1: h, w: 0.6 },
+      { p: [x, 0.002, 0.87], rx: 0.026, ry: 0.044, mat: M.GLOVE, b0: h, e: 2.5 },
+      { p: [x, 0.003, 0.835], rx: 0.024, ry: 0.049, mat: M.GLOVE, b0: h, e: 2.8 },
+      { p: [x, 0.002, 0.808], rx: 0.018, ry: 0.047, mat: M.GLOVE, b0: h, e: 2.8 },
+    ], { segs: 14, capA: false });
+    // Index finger to little finger, a touch curled toward the palm.
+    [[0.036, 0.074], [0.0125, 0.084], [-0.011, 0.077], [-0.033, 0.06]].forEach(([y, l]) => {
+      const at = (k, in_) => [x - in_ * s, 0.002 + y * (1 + 0.12 * k), 0.815 - l * k];
+      b.tube([at(0, 0), at(0.4, 0.002), at(0.72, 0.009), at(1, 0.02)], [0.0125, 0.0122, 0.0112, 0.0085], M.GLOVE, h, 7);
+    });
+    b.tube([[x - 0.006 * s, 0.03, 0.88], [x - 0.016 * s, 0.058, 0.85], [x - 0.02 * s, 0.068, 0.822], [x - 0.022 * s, 0.07, 0.797]], [0.016, 0.0155, 0.0135, 0.009], M.GLOVE, h, 7);
   }
 }
 
@@ -385,7 +419,7 @@ export function buildCivilian() {
   const b = new Builder();
   b.part('body', () => {
     legs(b, { sock: M.PANTS, cut: 0.47, slim: 0.92 });
-    arms(b, { sleeve: 0.95, thick: 0.76, cuffMat: M.ARM });
+    sleeves(b);
     const P = B.pelvis;
     const C = B.chest;
     b.loft([
