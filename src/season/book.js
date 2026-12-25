@@ -197,7 +197,16 @@ export function realStats(league, g, sides) {
   });
 }
 
+/** How good a day that was, in touchdowns or so. For the papers. */
+const day = (role, l) => (role === 'QB' ? (l.pt || 0) * 0.8 + (l.py || 0) / 130 - (l.int || 0) * 0.5
+  : (l.rt || 0) + (l.ct || 0) + (l.dt || 0) * 1.5 + ((l.ry || 0) + (l.cy || 0)) / 75 + (l.sk || 0) * 0.7 + (l.ic || 0) + (l.tk || 0) * 0.08);
+
 function fileBox(league, team, box, foe) {
+  // The man of the match on each side, kept until the next one.
+  let top = null;
+  for (const [p, l] of box) { const v = day(p.role, l); if (v > (top?.v || 0)) top = { v, n: nameOf(p), r: p.role, line: lineOf(p.role, l) }; }
+  league.stars ??= {};
+  league.stars[team] = top && { ...top, v: Math.round(top.v * 10) / 10 };
   for (const [p, line] of box) {
     credit(p, league.year, team, line);
     for (const c of CATS) {

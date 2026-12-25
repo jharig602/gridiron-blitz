@@ -63,6 +63,8 @@ import { setAdult, adultLevel, adultLabel, setEvening } from './commentary/gener
 import { createCommentary } from './commentary/index.js';
 import { buildHalftime } from './commentary/halftime.js';
 import { updateTips, clearTip } from './ui/tips.js';
+import { paceOf } from './season/club.js';
+import { drawGoalSheet, drawToasts, stepToasts } from './ui/goals.js';
 import { boxScore, buildPostgame } from './commentary/postgame.js';
 import { postgameCam, drawPostgame } from './ui/postgame.js';
 import './data/ghosts.js';
@@ -240,6 +242,10 @@ export const state = {
   /** The controller page. See ui/controls.js. */
   controls: createControlsUI(),
   pauseIndex: 0,
+  /** This week's goals reached in this game: which, and the ones still to be shown. */
+  goalsHit: new Set(),
+  toasts: [],
+  goalsPaid: null,
   /** Swallows input briefly after a screen change — see setScreen(). */
   inputCooldown: 0,
 };
@@ -432,6 +438,7 @@ function fileSeasonGame() {
   // Only THIS fixture is recorded. The rest of the week waits for the player to press NEXT WEEK,
   // because in a rival career the other franchise still has a game to play and resolving it here
   // would decide it behind their back.
+  payGoals();
   const lost = [lostToday(state.squad, 0), lostToday(state.squad, 1)];
   season.recordInjuries({ home: matchup[0], away: matchup[1] }, lost);
   if (cg.playoff) season.recordPlayoffGame(g.score[0], g.score[1]);
@@ -439,14 +446,53 @@ function fileSeasonGame() {
   season.persist();
 }
 
+// THE WEEK'S GOALS, during the game that decides them. What they are and what they pay is season/club.js's.
+/** What one side has done so far, as that module wants it. */
+function goalFacts(side) {
+  const mem = brain.mem;
+  const g = state.game;
+  return {
+    box: [boxScore(mem, side), boxScore(mem, 1 - side)], us: g.score[side], them: g.score[1 - side],
+    gave: mem.giveaways.filter((x) => x.team === side && x.lost !== false).length, hits: mem.teams[side].bigHits,
+    longest: Math.max(0, ...mem.scores.filter((s) => s.team === side && (s.how === 'pass' || s.how === 'run')).map((s) => s.yards)),
+    first: mem.scores[0]?.team === side,
+  };
+}
+const goalSides = () => (state.careerGame && season.active() ? [0, 1].filter((i) => season.franchises().includes(matchup[i])) : []);
+const goalsFor = (side) => season.goalsNow(matchup[side], goalFacts(side), paceOf(quarterSeconds()));
+
+/** After every play: has anybody just done one? */
+function checkGoals() {
+  for (const side of goalSides()) {
+    goalsFor(side).forEach((g, i) => {
+      const key = `${side}${i}`;
+      if (!g.done || state.goalsHit.has(key)) return;
+      state.goalsHit.add(key);
+      state.toasts.push({ text: g.text, pts: g.pts, t: 0 });
+      audio.blip(660, 0.09, 0.2);
+      audio.blip(990, 0.16, 0.2);
+    });
+  }
+}
+/** The whistle. Pays each franchise in the game, and keeps what it said for the final screen. */
+function payGoals() {
+  for (const side of goalSides()) {
+    const r = season.goalsDone(matchup[side], goalFacts(side), paceOf(quarterSeconds()));
+    if (side === state.humanTeam || !state.goalsPaid) state.goalsPaid = r;
+  }
+}
+
 /** Back to the hub. The score went into the league the moment the game ended — see above. */
 function finishSeasonGame() {
+  const bracket = state.careerGame?.playoff;
   state.careerGame = null;
   state.postgame = null;
   if (!season.active()) { backToSelect(); return; }
   setScreen('season');
   state.seasonUI = state.seasonUI || createSeasonUI();
-  state.seasonUI.view = 'hub';
+  // A playoff game finishes the round, so there is a paper about it.
+  state.seasonUI.view = bracket && season.paper(season.franchises()[state.seasonUI.focus] ?? season.franchises()[0]) ? 'paper' : 'hub';
+  state.seasonUI.action = 0;
   killBall(state.ball);
   setTouchLayout('none');
   stopAnnouncer();
@@ -609,6 +655,8 @@ function drawPauseMenu(ctx) {
 
   const line = mutatorLine();
   if (line) boldText(ctx, line, VIEW_W / 2, VIEW_H - 92, 14, '#7fb6ff', 'center');
+  const side = goalSides().includes(state.humanTeam) ? state.humanTeam : goalSides()[0];
+  if (side != null) drawGoalSheet(ctx, goalsFor(side), 500);
   ctx.font = '600 14px system-ui, sans-serif';
   ctx.fillStyle = 'rgba(190,204,224,0.6)';
   ctx.textAlign = 'center';
@@ -1012,7 +1060,7 @@ function updateSelectScreen(dt) {
 function startGame(mode = 'solo', side = 0) {
   setScreen('game');
   state.postgame = null;
-  Object.assign(state, { whistled: false, prizes: null, brokeRecord: false });
+  Object.assign(state, { whistled: false, prizes: null, brokeRecord: false, goalsHit: new Set(), toasts: [], goalsPaid: null });
   Object.assign(state.game, createGame(0));
   state.humanTeam = side;
   state.seatMode = mode;
@@ -1114,7 +1162,7 @@ function startPostgame() {
     board, winner, facts, t: 0, index: 0, signed: false,
     label: g.ot ? 'FINAL IN OVERTIME' : 'FINAL',
     quarters: marks.map((m, i) => m.map((v, side) => v - (i ? marks[i - 1][side] : 0))),
-    fresh: state.prizes?.fresh || [], streak: state.prizes?.streak || 0,
+    goals: state.goalsPaid, fresh: state.prizes?.fresh || [], streak: state.prizes?.streak || 0,
     buttons: arcade.live ? [{ id: 'run', label: 'CONTINUE' }] : state.careerGame ? [{ id: 'hub', label: 'CONTINUE' }]
       : [{ id: 'again', label: 'RUN IT BACK' }, { id: 'swap', label: 'SWITCH SIDES' }, { id: 'teams', label: 'PICK TEAMS' }],
   };
@@ -4120,6 +4168,7 @@ function closeOutPlay(endY) {
   settleSquad();
   state.spoke = false;
   brain.endPlay(state.game, endY, state.teams);
+  checkGoals();
   const mark = brain.takeRecord();
   if (mark) {
     if (!mark.round && mark.player.team === state.humanTeam) state.brokeRecord = true;
@@ -4657,6 +4706,7 @@ function render(alpha) {
     drawBooth(ctx, state);
   } else drawHud(ctx, state);
   if (arcade.live?.over) drawVerdict(ctx, arcade.live);
+  if (!state.postgame) drawToasts(ctx, state.toasts);
   if (state.badgeZones) registerTapZones(state.badgeZones);
   if (state.game.phase === 'playcall' && !state.paused) drawBack(ctx, '‹ MENU');
   drawTouchControls(ctx);
@@ -4803,6 +4853,7 @@ const loop = createLoop(update, render, (dt) => {
   // freeze them completely while the sim is in hitstop.
   tickAnnouncer(dt);
   brain.tick(dt);
+  if (!state.paused) stepToasts(state.toasts, dt);
 
   // Slow motion is counted in REAL seconds here, not game seconds. Decaying it inside update()
   // would stretch a 0.75s moment to over two seconds of wall time, because update runs on the

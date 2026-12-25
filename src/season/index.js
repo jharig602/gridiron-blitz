@@ -20,6 +20,8 @@ import {
   scoutProspect, earnTrips, takeOffer, closeDraft, undrafted, rookieOfTheYear, rookiesOn,
 } from './draft.js';
 import { foundedIn, gameRecords, inReach, oldHands, readyBook, realStats, simStats } from './book.js';
+import { clubOf, factsOf, fileGoals, fileSimmed, judge, mostValuable, payOwner, sayGoal, train as trainMan, worth } from './club.js';
+import { frontPage } from './paper.js';
 import { oldTitles } from '../data/legends.js';
 import { save, load, clearSave, hasSave, listSlots, deleteSlot, nextFreeSlot, slotsFull, saveFailed } from './persist.js';
 
@@ -180,8 +182,29 @@ export function simFixture(g) {
   const r = simResult(league.rosters[g.home], league.rosters[g.away], rnd);
   applyResult(league, g, r.hs, r.as);
   simStats(league, g);
+  paySimmed(g);
   return g;
 }
+
+const paySimmed = (g) => { for (const t of userTeamsOf(league)) if (g.home === t || g.away === t) fileSimmed(league, t, g); };
+
+// ---------------------------------------------------------------------------------------------
+// The club: goals, practice, and the paper. The rules are club.js's.
+// ---------------------------------------------------------------------------------------------
+
+/** What this franchise is trying to do in its next game, and what it has to spend. */
+export const club = (team) => (league ? clubOf(league, team) : null);
+/** This week's goals against a game in progress: [{ text, pts, now, n, done, blown, under }]. */
+export function goalsNow(team, game, pace) {
+  if (!league) return [];
+  const facts = game && factsOf(game);
+  return clubOf(league, team).goals.map((g) => ({ text: sayGoal(g, pace), pts: worth(g), ...judge(g, facts, pace) }));
+}
+/** The final whistle. Call it BEFORE the result is filed: a playoff result moves the calendar on. */
+export const goalsDone = (team, game, pace) => (league ? fileGoals(league, team, factsOf(game), pace) : null);
+export function train(team, id) { const r = trainMan(league, team, id); if (r.ok) persist(); return r; }
+/** Last week as one franchise's local paper saw it. */
+export const paper = (team) => (league ? frontPage(league, team) : null);
 
 /** Sim every remaining human fixture this week. */
 export function simAllUserGames() {
@@ -283,6 +306,7 @@ export function simUserPlayoffGame() {
   g.hs = r.hs;
   g.as = r.as;
   g.played = true;
+  paySimmed(g);
   closeRound();
   return g;
 }
@@ -316,7 +340,9 @@ function finishSeason() {
     })(),
     userWon: isUserTeam(league, po.champion),
     rookie: rookieOfTheYear(league),
+    mvp: mostValuable(league),
   });
+  for (const t of userTeamsOf(league)) payOwner(league, t);
   league.phase = PHASE.OFFSEASON;
   offseason = { stage: STAGE.RESULTS, notes: [], retired: [], expiring: [] };
   league.offStage = STAGE.RESULTS;

@@ -6,6 +6,7 @@ import { legend } from '../core/input.js';
 import { lum } from '../gl/paint.js';
 import { teamBadge } from './badge.js';
 import { drawFresh } from './arcade.js';
+import { drawPaid } from './goals.js';
 
 /**
  * AFTER THE GAME: who won, how, who did it, and one button to go again. The numbers come from
@@ -47,7 +48,7 @@ export function drawPostgame(ctx, state) {
   const w = teams[winner];
   const head = `${w.city} ${w.name} win`.toUpperCase();
   // Trophies go between the numbers and the caption, so the numbers move up a little for them.
-  const tight = pg.fresh?.length > 0;
+  const tight = pg.fresh?.length > 0 || pg.goals;
   const tall = tight ? 262 : 300;
   boldText(ctx, pg.streak > 1 ? `${pg.label}   -   THAT IS ${pg.streak} WINS IN A ROW` : pg.label, VIEW_W / 2, 34, 15, '#c3cfdf', 'center');
   boldText(ctx, head, VIEW_W / 2, 82, fit(ctx, head, 1120, 46), readable(w), 'center');
@@ -115,7 +116,10 @@ export function drawPostgame(ctx, state) {
     boldText(ctx, l.value, 1182, y, 16, GOLD, 'right');
   });
   ctx.restore();
-  drawFresh(ctx, pg.fresh || [], 517, pg.t);
+  // A career game can have both to show. They take turns.
+  const turn = pg.goals && pg.fresh?.length ? Math.floor(pg.t / 4) % 2 : pg.goals ? 0 : 1;
+  if (turn) drawFresh(ctx, pg.fresh || [], 517, pg.goals ? 9 : pg.t);
+  else drawPaid(ctx, pg.goals, 517, pg.t);
 
   // --- and again ---------------------------------------------------------------------------------------
   const bw = 270;

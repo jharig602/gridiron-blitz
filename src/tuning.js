@@ -1210,6 +1210,18 @@ export const BOOK = {
   LAST_LAP_ODDS: 0.4,
 };
 
+/** Weekly goals, the practice points they pay, and what a point buys. See season/club.js. */
+export const CLUB = {
+  START: 3,                // points a franchise begins with, so there is something to try the first day
+  WIN: 1,
+  GOAL: 1,
+  MAN: 2,                  // the one about a particular player is harder to arrange
+  // How often one man can be trained in a year. A point is worth one of overall, and better men cost more.
+  TIMES: { slow: 2, steady: 3, fast: 4, star: 5 },
+  OLD: 30,                 // from here, once
+  TOAST: 3.2,              // seconds "goal!" stays up during a game
+};
+
 export const SEASON = {
   SAVE_VERSION: 1,
   // How many careers can be kept at once. This is nearly all a browser has room for; seasonTest

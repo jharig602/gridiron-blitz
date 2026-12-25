@@ -1,4 +1,6 @@
-import { BOOK, SEASON } from '../tuning.js';
+import { BOOK, CLUB, SEASON } from '../tuning.js';
+import { GOALS, clubOf, factsOf, fileGoals, judge, mostValuable, paceOf, payOwner, sayGoal, train, trainCost, trainLeft, worth } from './club.js';
+import { frontPage } from './paper.js';
 import { aroundTheLeague } from './around.js';
 import { hurt, injuryWeek, healAll } from './injuries.js';
 import {
@@ -297,6 +299,7 @@ export function runSeasonTest() {
 
   runDraftChecks(ok);
   runBookChecks(ok);
+  runClubChecks(ok);
 
   // --- trades ---------------------------------------------------------------------------------
   const tr = createLeague(0, 13);
@@ -595,6 +598,82 @@ export function runSeasonTest() {
 }
 
 /** Careers, records, retirements and the clubs' history. */
+/** Goals, practice, the owner and the paper. */
+function runClubChecks(ok) {
+  const team = 5;
+  const l = createLeague(team, 4242);
+  rebuildAll(l);
+  readyBook(l);
+  const c = clubOf(l, team);
+  ok('every week sets three goals, one of them about a man who is playing', c.goals.length === 3 && l.rosters[team].players.some((p) => p.string === 1 && p.name.last === c.goals[2].who?.last), c.goals.map((g) => sayGoal(g)).join(', '));
+  const same = JSON.stringify(c.goals);
+  ok('looking again does not change them', JSON.stringify(clubOf(l, team).goals) === same);
+  ok('and they come back from a save', JSON.stringify(clubOf(JSON.parse(JSON.stringify(l)), team).goals) === same);
+
+  const men = l.rosters[team].players.filter((p) => p.string === 1);
+  const line = (k) => men.map((p) => ({ first: p.name.first, last: p.name.last, py: 90 * k, ry: 99 * k, cy: 99 * k, rt: k, ct: k, pt: 5 * k, sk: k, ic: k, tk: 6 * k, ff: k }));
+  const day = (k) => factsOf({ box: [line(k), line(1 - k)], us: 50 * k, them: 50 * (1 - k), gave: 9 * (1 - k), longest: 80 * k, hits: 12 * k, first: !!k });
+  const stuck = GOALS.filter((g) => {
+    const who = g.role && men.find((p) => p.role === g.role);
+    const goal = { id: g.id, n: g.n[1], ...(who ? { who: who.name } : {}) };
+    return !judge(goal, day(1), 1, true).done || judge(goal, day(0), 1, true).done;
+  });
+  ok('every goal is met by a great day and missed by an awful one', !stuck.length, stuck.map((g) => g.id).join(' '));
+  const promise = { id: 'hold', n: 14 };
+  ok('a promise is not kept until the whistle', !judge(promise, day(1), 1, false).done && judge(promise, day(1), 1, true).done);
+  ok('and is gone the moment it is broken', judge(promise, day(0), 1, false).blown);
+  ok('a longer game asks for more', judge({ id: 'py', n: 150 }, day(1), paceOf(300)).n > judge({ id: 'py', n: 150 }, day(1), paceOf(60)).n);
+
+  const had = c.pts;
+  const paid = fileGoals(l, team, day(1), 1);
+  ok('a perfect day pays for all of it and the win', c.pts === had + paid.earned && paid.earned === c.goals.reduce((s, g) => s + worth(g), 0) + CLUB.WIN, `${paid.earned}`);
+
+  // Practice.
+  c.pts = 50;
+  const p = l.rosters[team].players.find((x) => x.string === 1 && x.age < 30 && x.overall < 85);
+  const was = p.overall;
+  const cost = trainCost(p);
+  const r = train(l, team, p.id);
+  ok('a practice makes a man exactly one better, and costs what it says', r.ok && p.overall === was + 1 && c.pts === 50 - cost, `${was} to ${p.overall} for ${cost}`);
+  while (trainLeft(l, team, p)) train(l, team, p.id);
+  const before = c.pts;
+  ok('he can only take so much in a year', !train(l, team, p.id).ok && c.pts === before);
+  c.pts = 0;
+  const q = l.rosters[team].players.find((x) => x !== p && trainLeft(l, team, x));
+  const [o, ratings] = [q.overall, JSON.stringify(q.ratings)];
+  ok('no points, no practice', !train(l, team, q.id).ok && q.overall === o && JSON.stringify(q.ratings) === ratings);
+  l.year++;
+  ok('a new year, and he can go again', trainLeft(l, team, p) > 0);
+  l.year--;
+
+  // A whole season of papers, and what the owner made of it.
+  let bad = '';
+  const heads = new Set();
+  ok('there is no paper before there is news', frontPage(l, team) === null);
+  while (l.week < SEASON.WEEKS) {
+    for (const g of l.schedule[l.week]) { const x = simResult(l.rosters[g.home], l.rosters[g.away], stream(`club-${l.week}-${g.home}`)); applyResult(l, g, x.hs, x.as); simStats(l, g); }
+    l.week++;
+    for (const t of [team, 21, 34]) {
+      const page = frontPage(l, t);
+      const text = JSON.stringify(page);
+      if (/\{|\}[a-z]|undefined|NaN|null null/.test(text.replace(/^\{|\}$/g, '').replace(/"[a-z]+":\{|\{"|\}[,\]}]/g, '')) || page.stories.length !== 4) bad ||= text;
+      heads.add(page.head);
+    }
+  }
+  ok('sixteen weeks of papers with every blank filled in', !bad, bad.slice(0, 300));
+  ok('and they do not keep printing the same one', heads.size >= 20, `${heads.size} headlines in 48 papers`);
+  l.phase = PHASE.PLAYOFFS;
+  l.playoffs = createPlayoffs(l);
+  const winner = l.records.map((x) => x.w).indexOf(Math.max(...l.records.map((x) => x.w)));
+  clubOf(l, winner).owner = { id: 'playoffs', met: null };
+  const purse = l.club[winner].pts;
+  payOwner(l, winner);
+  payOwner(l, winner);
+  ok('the owner pays up once', l.club[winner].owner.met === true && l.club[winner].pts === purse + 8, `${l.club[winner].pts - purse}`);
+  const mvp = mostValuable(l);
+  ok('somebody was the most valuable man in the league', mvp && !['C', 'G'].includes(mvp.role), mvp && `${mvp.name}, ${mvp.role}`);
+}
+
 function runBookChecks(ok) {
   // --- the history nobody played ------------------------------------------------------------------
   const alive = (abbr, y) => { const [from, to] = clubYears(abbr); return y >= from && (to == null || y <= to); };
