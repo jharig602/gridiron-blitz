@@ -7,6 +7,7 @@ import { updatePlayer } from './physics.js';
 import { fumbleChance } from './ball.js';
 import { rollWind } from './kicking.js';
 import { FAIR, LAST_WEEK, sky, setSky, forecast, forecastFor, footing, cutting, slickBall, stepSky, looseBall, windiness } from './weather.js';
+import { createTrust, TRUST } from './speech.js';
 import { createCrowd, react, stepCrowd } from './crowd.js';
 import { moodOf, MOODS } from '../gl/world.js';
 import { CROWD_SOUNDS, makeBowl } from '../core/crowdvoice.js';
@@ -109,6 +110,15 @@ export async function runAtmosphereTest() {
       if (real) Object.defineProperty(window, 'speechSynthesis', real);
     }
     ok('the game starts when the voices are ready first', cold === 'started' && !!window.speechSynthesis?.getVoices, cold);
+
+    // --- voices from a server that are slow now and then ----------------------------------------------
+    const trust = createTrust();
+    let gaveUp = false;
+    for (let i = 0; i < 40; i++) { if (i % 3 === 0) trust.hit(); else gaveUp = trust.miss(i) || gaveUp; }
+    ok('a slow line now and then never costs the good voices', !gaveUp && !trust.resting(40));
+    trust.hit();
+    const third = [trust.miss(100), trust.miss(101), trust.miss(102)];
+    ok('several in a row rest them, for a minute and no longer', third.join() === 'false,false,true' && trust.resting(103) && !trust.resting(102 + TRUST.REST), third.join());
 
     // --- the crowd -------------------------------------------------------------------------------
     const base = { phase: 'presnap', down: 1, possession: 1, live: false, gain: 0, lead: 0, late: 0, hype: 0.5, kick: null, fresh: false, roof: false };

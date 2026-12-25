@@ -8,7 +8,7 @@ import {
   DIFFICULTIES, QUARTER_LENGTHS, MUTATORS, ASSIST, getSettings,
   cycleDifficulty, cycleQuarterLength, cycleAssist, toggleMutator, mutatorOn,
   announcersOn, toggleAnnouncers, catchUpOn, toggleCatchUp, INJURIES, cycleInjuries,
-  tipsOn, toggleTips, CREW_CHOICES, cycleCrew, LIGHTS, SKIES, cycleSky, CROWD_LEVELS, cycleCrowd, crowdVolume, cycleLights, naturalAvailable, toggleNatural,
+  tipsOn, toggleTips, CREW_CHOICES, cycleCrew, LIGHTS, SKIES, cycleSky, CROWD_LEVELS, cycleCrowd, crowdVolume, cycleLights, naturalAvailable, naturalResting, toggleNatural,
 } from '../game/settings.js';
 import { adultLevel, setAdultLevel, adultSetting, BAR_NIGHT } from '../commentary/generator.js';
 import { SALT_MAX, saltWord } from '../data/salt.js';
@@ -44,7 +44,7 @@ function rows() {
     // Only where the browser has them.
     ...(naturalAvailable() ? [{
       kind: 'toggle', id: 'natural', label: 'NATURAL VOICES',
-      value: s.natural ? 'ON' : 'OFF', on: s.natural,
+      value: naturalResting() ? 'RETRYING' : s.natural ? 'ON' : 'OFF', on: s.natural,
       blurb: 'Much more lifelike. Your browser sends each line to Microsoft to be spoken',
     }] : []),
     {

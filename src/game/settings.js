@@ -1,5 +1,5 @@
 import { RULES, HIT } from '../tuning.js';
-import { setAnnouncer, isAnnouncerOn, setNaturalVoices, naturalAvailable } from './announcer.js';
+import { setAnnouncer, isAnnouncerOn, setNaturalVoices, naturalAvailable, naturalResting } from './announcer.js';
 import { CREWS } from '../data/crews.js';
 
 /**
@@ -202,7 +202,7 @@ export const crowdVolume = () => CROWD_LEVELS.find((x) => x.id === settings.crow
 /** The weather the player asked for, or null to let the city decide. */
 export const forcedSky = () => (settings.sky === 'auto' ? null : settings.sky);
 
-export { naturalAvailable };
+export { naturalAvailable, naturalResting };
 export function toggleNatural() {
   settings.natural = !settings.natural;
   persist();

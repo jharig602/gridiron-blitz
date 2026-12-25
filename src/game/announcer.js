@@ -21,7 +21,7 @@ import { COMMENTARY } from '../tuning.js';
 import { CALLS, FLOW } from '../data/calls.js';
 import { onAir, crewById } from '../data/crews.js';
 import { choose, commit, fillSlots, markSaid, lastSaidAt, resetPhrases } from '../data/phrasebook.js';
-import { natural, perform, hush, holdFor, isSpeaking } from './speech.js';
+import { natural, perform, hush, holdFor, isSpeaking, createTrust } from './speech.js';
 
 const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
 
@@ -177,24 +177,24 @@ const ANSWER_FLOOR = 2;
  * voices is ever used until they have made it.
  */
 let natural_ = false;
-let stalls = 0;
+const trust = createTrust();
+let rested = false;
 const isNatural = (v) => v.localService === false && /natural/i.test(v.name) && /^en(-|_|$)/i.test(v.lang);
 export const naturalAvailable = () => !!synth && synth.getVoices().some(isNatural);
 export function setNaturalVoices(on) {
   natural_ = !!on;
-  stalls = 0;
+  trust.reset();
+  rested = false;
   pickVoices();
 }
-/** A line that never started. Twice, and the booth goes back to the machine's own voices. */
+/** Turned on, but not answering just now. The settings screen says so. */
+export const naturalResting = () => natural_ && rested;
 function onStall(seat, line) {
-  if (!natural_ || seat.voice?.localService !== false) return;
-  if (++stalls >= 2) { natural_ = false; pickVoices(); }
-  if (feed.text === line) perform(line, { ...seat, voice: localVoice(seat) }, 0.5, null);
+  if (!natural_ || seat.voice?.localService !== false || !trust.miss(clock)) return;
+  rested = true;
+  pickVoices();
+  if (feed.text === line) perform(line, seat, 0.5, null);
 }
-const localVoice = (seat) => {
-  const pool = localVoices();
-  return pool.find((v) => seat.match.test(v.name)) || pool[0] || null;
-};
 function localVoices() {
   const all = synth ? synth.getVoices().filter((v) => v.localService !== false) : [];
   const en = all.filter((v) => /^en(-|_|$)/i.test(v.lang));
@@ -212,7 +212,7 @@ function pickVoices() {
   // used to throw, and took the whole game with it: a black screen. `seatCrew` picks again.
   if (!BOOTH.pbp?.match || !BOOTH.color?.match) return;
   const local = localVoices();
-  const people = natural_ ? synth.getVoices().filter(isNatural) : [];
+  const people = natural_ && !rested ? synth.getVoices().filter(isNatural) : [];
   if (!local.length && !people.length) return;
 
   const taken = [];
@@ -262,6 +262,7 @@ export function boothInfo() {
     enabled,
     crew: onAir.crew.id,
     natural: natural_,
+    resting: rested,
     voiceCount: synth ? synth.getVoices().length : 0,
     pbp: { name: BOOTH.pbp.name, voice: BOOTH.pbp.voice?.name || null, rate: BOOTH.pbp.rate, pitch: BOOTH.pbp.pitch },
     color: { name: BOOTH.color.name, voice: BOOTH.color.voice?.name || null, rate: BOOTH.color.rate, pitch: BOOTH.color.pitch },
@@ -281,6 +282,8 @@ export const announcerHasVoice = () => ready && !!BOOTH.pbp.voice;
 /** Advance cooldown timers. Call once per frame with REAL dt — speech runs on wall time. */
 export function tickAnnouncer(dt) {
   clock += dt;
+  // Between lines, so nobody changes voice in the middle of one.
+  if (rested && !trust.resting(clock) && !isSpeaking()) { rested = false; pickVoices(); }
   if (feed.t > 0) feed.t -= dt;
   // The estimate is only an estimate. While he is still talking, the line is still his.
   if (holdFor(dt) && feed.text) feed.t = Math.max(feed.t, 0.3);
@@ -551,7 +554,7 @@ function deliver(line, seat, prio, answer) {
 
 function speak(line, seat, onDone, energy) {
   if (!enabled || !ready) return false;
-  return perform(line, seat, energy, onDone, () => onStall(seat, line));
+  return perform(line, seat, energy, onDone, () => onStall(seat, line), () => { if (seat.voice?.localService === false) trust.hit(); });
 }
 
 export function stopAnnouncer() {

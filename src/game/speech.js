@@ -98,6 +98,30 @@ const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
 const live = { on: false, began: 0, word: 0, words: 0, ticks: 0, limit: 0, gen: 0 };
 
+/**
+ * How far to trust voices that come from a server. One slow line is nothing: it stays a caption and the
+ * next man carries on. Several IN A ROW and the booth uses the machine's own voices for a minute, then
+ * tries again. It used to count two misses in a whole evening and never go back, so the good voices
+ * went away for the night and nobody was told.
+ */
+export const TRUST = { MISSES: 3, REST: 60, WAIT: 4500 };
+export function createTrust() {
+  let misses = 0;
+  let until = 0;
+  return {
+    hit() { misses = 0; },
+    /** True when that was one too many. */
+    miss(now) {
+      if (++misses < TRUST.MISSES) return false;
+      misses = 0;
+      until = now + TRUST.REST;
+      return true;
+    },
+    resting: (now) => now < until,
+    reset() { misses = 0; until = 0; },
+  };
+}
+
 /** Is somebody's voice actually coming out of the speakers? */
 export const isSpeaking = () => live.on;
 
@@ -130,7 +154,7 @@ export function hush() {
 }
 
 /** Say it. Returns false when there is no engine to say it with; the caption carries it then. */
-export function perform(line, seat, energy, onDone, onStall) {
+export function perform(line, seat, energy, onDone, onStall, onHeard) {
   if (!synth) return false;
   const gen = ++live.gen;
   try {
@@ -144,8 +168,16 @@ export function perform(line, seat, energy, onDone, onStall) {
     let fired = false;
     let started = false;
     // A voice spoken by a server may simply never arrive.
-    const stalled = () => { if (!started && gen === live.gen) { live.on = false; onStall?.(); } };
-    if (onStall && seat.voice?.localService === false) setTimeout(stalled, 2600);
+    // Once for the line, however many breaths of it failed.
+    const stalled = () => {
+      if (started || fired || gen !== live.gen) return;
+      fired = true;
+      live.gen++;
+      live.on = false;
+      try { synth.cancel(); } catch { /* fine */ }
+      onStall?.();
+    };
+    if (onStall && seat.voice?.localService === false) setTimeout(stalled, TRUST.WAIT);
     const done = () => {
       if (fired || gen !== live.gen) return;
       if (--left > 0) return;
@@ -161,7 +193,7 @@ export function perform(line, seat, energy, onDone, onStall) {
       u.rate = d.rate;
       u.pitch = d.pitch;
       u.volume = d.volume;
-      u.onstart = () => { started = true; if (gen === live.gen) live.word = performance.now(); };
+      u.onstart = () => { if (!started) { started = true; onHeard?.(); } if (gen === live.gen) live.word = performance.now(); };
       u.onboundary = () => { if (gen === live.gen) { live.word = performance.now(); live.words++; } };
       u.onend = done;
       u.onerror = () => { if (seat.voice?.localService === false && !started) stalled(); else done(); };
