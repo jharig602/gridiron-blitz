@@ -10,6 +10,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="theme-color" content="#05070c" />
+    <link rel="manifest" href="./src/app.json" />
+    <link rel="apple-touch-icon" href="./src/icon.png" />
     <title>GRIDIRON BLITZ</title>
     <style>
       :root { color-scheme: dark; }
@@ -38,6 +40,8 @@
         /* The largest 16:9 box that fits, UP as well as down. A max-width alone only ever shrinks
            it, and left the game a 1280-wide window in the middle of a television. */
         width: min(100vw, 177.778vh);
+        /* On a phone 100vh counts the part behind the browser's own bars, so the game was cut off. */
+        width: min(100vw, 177.778dvh);
         height: auto;
         aspect-ratio: 16 / 9;
         background: #05070c;
@@ -69,6 +73,38 @@
       #gate.error { background: rgba(5, 7, 12, 0.94); cursor: default; }
       #gate.error > div { visibility: visible; }
       #gate.hidden { display: none; }
+
+      /* FULL SCREEN, top right. A real button and not one drawn in the game, because a browser only allows
+         it straight from a tap. Over the rotate hint too: on a phone it turns the game sideways itself. */
+      #full {
+        position: fixed;
+        top: max(8px, env(safe-area-inset-top));
+        right: max(8px, env(safe-area-inset-right));
+        width: 44px;
+        height: 44px;
+        padding: 10px;
+        border: 2px solid rgba(255, 210, 63, 0.6);
+        border-radius: 9px;
+        background: rgba(12, 17, 26, 0.85);
+        color: #ffd23f;
+        cursor: pointer;
+        z-index: 11;
+      }
+      #full[hidden], #app-tip[hidden] { display: none; }
+      #app-tip {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        padding: 1.5em;
+        background: rgba(5, 7, 12, 0.95);
+        color: #dfe6f0;
+        font: 600 16px/1.5 system-ui, sans-serif;
+        text-align: center;
+        z-index: 12;
+      }
+      #app-tip b { color: #f5c518; }
+      #app-tip p { max-width: 34em; margin: 0.5em auto; }
 
       /* Portrait phones get a rotate hint. It is an OVERLAY, never a replacement: hiding
          #wrap collapses the canvas to zero size, and every touch coordinate then divides by
@@ -102,6 +138,17 @@
       </div>
     </div>
     <div id="wrap"><canvas id="game" width="1280" height="720"></canvas></div>
+    <button id="full" type="button" tabindex="-1" aria-label="Full screen" title="Full screen" hidden>
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M1.5 7V1.5H7M13 1.5h5.5V7M18.5 13v5.5H13M7 18.5H1.5V13" /></svg>
+    </button>
+    <div id="app-tip" hidden>
+      <div>
+        <p><b>THIS PHONE'S BROWSER WILL NOT HIDE ITS OWN BARS</b></p>
+        <p>There is a way round it: tap <b>Share</b>, then <b>Add to Home Screen</b>, and open the game from that icon.</p>
+        <p>The icon keeps its own careers. To bring one over, use SAVE TO A FILE on the careers screen here and LOAD FROM A FILE there.</p>
+        <p>Tap anywhere to go back.</p>
+      </div>
+    </div>
     <div id="gate">
       <div>
         <p>GRIDIRON BLITZ</p>

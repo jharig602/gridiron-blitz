@@ -568,6 +568,9 @@ export const BALL = {
   // 2.1 -> 2.2 for the Blitz pass: any wider and the defenders reach more balls too, which turned
   // completions into interceptions rather than catches (measured: 9% picked at 2.5).
   CATCH_RADIUS: 2.2,      // horizontal
+  // A defender anywhere inside the same radius used to end the play, by picking it or by knocking it down, so a
+  // contested catch hardly ever happened: two throws in a hundred. Now he has to get to it.
+  DEFEND_RADIUS: 1.3,
   // Standing catch reach. Was 3.4 (over ten feet), which let linemen pluck down throws that
   // should sail over them; a ball above this clears the rush.
   CATCH_Z: 2.4,
@@ -576,6 +579,10 @@ export const BALL = {
   // the open-field chance at all: defenders converge on the landing spot, so at a 2.4-yard contest
   // radius a man five yards open at the throw was usually "contested" on arrival, at a flat 45%.
   // Tighter radius, fairer contest: drops 17% -> 6% of attempts, completions about 62%.
+  // THE BADGE over a receiver, by how far off his nearest man is. Out of 4,888 throws: under 2 yards 46% were caught,
+  // 2 to 4 60%, and 4 or more 70%.
+  OPEN_TIGHT: 2,
+  OPEN_WIDE: 4,
   CATCH_BASE: 0.97,       // base catch chance in the clear, before the depth penalty
   CATCH_CONTESTED: 0.6,   // when a defender is inside contest range
   CONTEST_RADIUS: 1.7,
@@ -585,7 +592,7 @@ export const BALL = {
   // defeats the point of fixing placement in the first place; deep should be a slight tax, not
   // a different game.
   CATCH_DEPTH_PENALTY: 0.035,
-  INT_BASE: 0.38,         // defender's chance to pick it instead of breaking it up
+  INT_BASE: 0.5,         // and once he is there, his chance to pick it instead of breaking it up
 
   HANDOFF_RADIUS: 2.6,
   LOOSE_FRICTION: 16,
@@ -634,12 +641,24 @@ export const PLAYAI = {
   READ_START: 6.2,       // yards of separation he wants at the first look
   READ_DECAY: 1.7,       // and how much less he will take each second
   READ_FLOOR: 1.6,
+  MISREAD: 9,            // how many yards wrong he can be about who is open. A person has only the badges to go on
   LANE_BLOCKED: 1.5,     // a defender this close to the line of the throw is in the way
   DEEP_WORTH: 0.14,      // yards of separation a yard of depth is worth
 
   // After the throw: only this many defenders go to the ball. The rest go to the MAN, so a catch
   // is met by somebody instead of seven people having jumped for it.
   HAWKS: 2,
+  BACK_LINE: 2.5,        // how far from the back of the endzone a receiver turns along it
+  BALL_SPEED: 1.16,      // a receiver going to get a ball that is his
+  BALL_REACT: 0.25,      // seconds before a defender turns to a throw
+  CLOSING: 14,           // yd/s he covers ground at once he has, for working out who is open
+  // A quarterback this far from the snap sideways, or this close to the line and coming, has left the pocket.
+  POCKET_WIDE: 5.5,
+  POCKET_FRONT: 2.5,
+  POCKET_STEP: 3,
+  MEETING: 24,           // yd/s two men running at each other close at. At 28 a scramble is worth 4 yards, at 16 it is 18
+  CONTAIN: 2,            // yards past the line they wait at while he is still running sideways
+  SPIES: 2,              // and this many men underneath come up to meet him
   EVADE_RANGE: 2.6,      // how close a threat must be before the CPU carrier bails sideways
   EVADE_SLIDE: 3.0,      // and how far sideways he goes
   // Pursuers get a small speed edge over the ball carrier. With identical top speeds nobody

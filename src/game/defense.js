@@ -232,7 +232,9 @@ export function driveDefense(e, ctx) {
   // Ball in the air: break on WHERE IT WILL COME DOWN, not where it is now. Chasing the ball's
   // current position means trailing it the whole way down and arriving late; playing the
   // landing spot is what puts a defender in position to pick it off or break it up.
-  if (ball.state === 'flight') {
+  // He has to SEE it first. Knowing where every throw was going the moment it left the hand meant that
+  // nobody was ever really open.
+  if (ball.state === 'flight' && (ball.lateral || ball.isKick || ball.flightT > PLAYAI.BALL_REACT)) {
     const spot = landingSpot(ball);
     const d = Math.hypot(spot.x - e.x, spot.y - e.y);
     if (d < PLAYAI.BALL_HAWK_RANGE) {
@@ -294,8 +296,11 @@ export function driveDefense(e, ctx) {
   if (ball.state === 'carried' && ball.carrier && ball.carrier.team !== e.team) {
     const c = ball.carrier;
     const stillPassing = c.role === 'QB' && c.y < game.losY + PLAYAI.SCRAMBLE_LINE;
-    if (!stillPassing) {
-      pursuePad(e, pad, c);
+    if (!stillPassing || (game.playCall?.kind === 'pass' && comesUp(e, c, ctx))) {
+      // CONTAIN. A man still in front of him stays in front of him until he turns up the field: running at
+      // where he is only gets you to his hip.
+      const front = stillPassing && e.y > c.y + 1 ? game.losY + PLAYAI.CONTAIN : -Infinity;
+      pursuePad(e, pad, c, front, c.role === 'QB' && game.playCall?.kind === 'pass');
       diveTackle(e, pad, c, dt, ctx.rand);
       return pad;
     }
@@ -312,6 +317,25 @@ export function driveDefense(e, ctx) {
   }
 }
 
+/**
+ * THE QUARTERBACK HAS LEFT THE POCKET. Everybody used to stay with a receiver until he was past the line, so
+ * holding turbo round the end was worth twenty-four yards a time. Now the rush runs to where he is going, and
+ * the nearest men underneath leave their own to meet him, which is what makes the throw on the run worth it.
+ */
+function comesUp(e, qb, { game, defense }) {
+  const wide = Math.abs(qb.x - game.ballX) > PLAYAI.POCKET_WIDE;
+  const stepping = qb.y > game.losY - PLAYAI.POCKET_FRONT && qb.vy > PLAYAI.POCKET_STEP;
+  if (!wide && !stepping) return false;
+  if (e.assignment === 'rush') return e.ai.t >= e.rushDelay;
+  if (e.deep) return false;
+  const mine = Math.hypot(e.x - qb.x, e.y - qb.y);
+  let nearer = 0;
+  for (const o of defense) {
+    if (o !== e && !o.deep && o.assignment !== 'rush' && o.state === 'run' && Math.hypot(o.x - qb.x, o.y - qb.y) < mine) nearer++;
+  }
+  return nearer < PLAYAI.SPIES;
+}
+
 /** Returning an interception: head back the other way, through wherever they are not. */
 function returnPad(e, pad, offense) {
   const a = findLane(e, offense, -1);
@@ -320,12 +344,15 @@ function returnPad(e, pad, offense) {
 }
 
 /** Pursuit with a lead, so defenders cut off angles instead of chasing hips. */
-function pursuePad(e, pad, carrier) {
-  const lead = leadFor(e, carrier);
+function pursuePad(e, pad, carrier, front = -Infinity, meet = false) {
+  let lead = leadFor(e, carrier);
+  // A man in FRONT of a scrambling quarterback goes and meets him. Aiming a chaser's lead ahead of somebody who is
+  // coming at you is running away from him, which is what they did, all the way down the field.
+  if ((meet || PLAYAI.MEET_ALL) && e.y > carrier.y) lead = Math.min(lead, Math.hypot(carrier.x - e.x, carrier.y - e.y) / PLAYAI.MEETING);
   // `slow` is a transient per-frame speed multiplier, so a value above 1 is a boost. Chasers
   // need one: at identical top speeds a defender behind the carrier can never close the gap.
   e.slow *= PLAYAI.PURSUIT_SPEED;
-  seek(pad, e, carrier.x + carrier.vx * lead, carrier.y + carrier.vy * lead, true, true);
+  seek(pad, e, carrier.x + carrier.vx * lead, Math.max(front, carrier.y + carrier.vy * lead), true, true);
   return pad;
 }
 

@@ -54,7 +54,7 @@ import {
 import { isSpeaking, mouthOpen } from './game/speech.js';
 import { numberWord, yardsWord, loadPhrases, savePhrases } from './data/phrasebook.js';
 import { onAir, CREWS } from './data/crews.js';
-import { toggleFullscreen } from './core/fullscreen.js';
+import { toggleFullscreen, showFullscreenButton } from './core/fullscreen.js';
 import { createTape } from './gl/replay.js';
 import { createStudio } from './gl/studio.js';
 import { makeReel } from './gl/newsreel.js';
@@ -4502,11 +4502,12 @@ function drawWorld2d() {
 }
 
 function isOpen(r) {
+  let near = Infinity;
   for (const d of state.defense) {
     if (d.state === 'down' || d.state === 'getup') continue;
-    if (Math.hypot(d.x - r.x, d.y - r.y) < BALL.CONTEST_RADIUS) return false;
+    near = Math.min(near, Math.hypot(d.x - r.x, d.y - r.y));
   }
-  return true;
+  return near < BALL.OPEN_TIGHT ? 0 : near < BALL.OPEN_WIDE ? 1 : 2;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -4551,6 +4552,7 @@ loadPhrases();
 window.addEventListener('pagehide', savePhrases);
 // ADULT MODE. Off by default, persisted per browser. The booth gets a lot more foul-mouthed.
 onHotkey('KeyF', toggleFullscreen);
+showFullscreenButton();
 onHotkey('KeyM', () => {
   const on = setAdult();
   say(on ? `ADULT COMMENTARY ${adultLabel()}` : 'ADULT COMMENTARY OFF', 1.6);

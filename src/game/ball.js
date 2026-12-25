@@ -417,7 +417,8 @@ function tryCatch(ball, players, rand, events) {
     // radius "picks off" the kickoff, which is neither a real rule nor a fun one.
     if (ball.isKick && p.team !== ball.team) continue;
     const d = Math.hypot(p.x - ball.x, p.y - ball.y);
-    if (d > BALL.CATCH_RADIUS) continue;
+    // The man it was thrown to is reaching for it with both hands. The man beside him has to be on it.
+    if (d > (p.team === ball.team || ball.isKick ? BALL.CATCH_RADIUS : BALL.DEFEND_RADIUS)) continue;
     // A TALL PLAYER REACHES HIGHER. One constant for everybody gave a 6-5 receiver and a 5-8 one
     // identical range on a jump ball, which made height decoration.
     if (ball.z > p.z + reachOf(p, BALL.CATCH_Z) || ball.z < p.z - 0.4) continue;

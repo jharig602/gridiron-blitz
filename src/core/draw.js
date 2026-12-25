@@ -1088,13 +1088,14 @@ export function drawBall(ctx, cam, ball) {
  * A button badge floating over an eligible receiver. This is the whole passing interface —
  * it has to be readable at 40 yards, where the receiver himself is 40px tall.
  */
-export function drawReceiverIcon(ctx, cam, receiver, label, charge = 0, open = true) {
+export function drawReceiverIcon(ctx, cam, receiver, label, charge = 0, open = 2) {
   // Above HIS head, not above the average head — the badge on a 6'5" receiver would otherwise
   // sit on his facemask.
   const p = cam.project(receiver.dx, receiver.dy, receiver.dz + drawHeightOf(receiver) + 0.9);
   if (!p.visible) return;
 
-  const r = clamp(0.55 * p.s, 11, 26);
+  // Bigger the better he is open, so it does not rest on telling red from green.
+  const r = clamp(0.55 * p.s, 11, 26) * [0.86, 1, 1.2][open];
 
   ctx.save();
   ctx.translate(p.sx, p.sy);
@@ -1108,8 +1109,8 @@ export function drawReceiverIcon(ctx, cam, receiver, label, charge = 0, open = t
     ctx.stroke();
   }
 
-  ctx.fillStyle = open ? 'rgba(20,26,38,0.9)' : 'rgba(90,24,24,0.9)';
-  ctx.strokeStyle = open ? '#7fe0a0' : '#ff8a6b';
+  ctx.fillStyle = ['rgba(90,24,24,0.9)', 'rgba(20,26,38,0.9)', 'rgba(14,92,46,0.95)'][open];
+  ctx.strokeStyle = ['#ff8a6b', '#ffd23f', '#7fffa8'][open];
   ctx.lineWidth = Math.max(1.5, r * 0.16);
   ctx.beginPath();
   ctx.arc(0, 0, r, 0, Math.PI * 2);

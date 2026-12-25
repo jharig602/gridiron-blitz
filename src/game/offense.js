@@ -125,6 +125,8 @@ export function driveOffense(e, ctx) {
   // like — chasing the ball's current position instead just trails it the whole way down.
   if (ball.state === 'flight' && ball.intendedFor === e) {
     const spot = landingSpot(ball);
+    // The man covering him gets a step for reacting (COVER_SPEED). The man it was thrown to has to have one too.
+    e.slow *= PLAYAI.BALL_SPEED;
     seek(pad, e, spot.x, spot.y, true);
     return pad;
   }
@@ -277,8 +279,10 @@ function routePad(e, pad, ctx, play, game) {
   // percent compounds into real separation by the time the ball arrives.
   e.slow *= routeSpeedOf(e);
 
-  if (!e.route || e.route.length === 0) {
-    seek(pad, e, e.x, e.y + 12, true);
+  if (!e.route || e.route.length === 0 || e.routeStep >= e.route.length) {
+    // On up the field until there is none left, then along the back of the endzone looking for the ball.
+    if (e.y < FIELD.Y_MAX - PLAYAI.BACK_LINE) seek(pad, e, e.x, e.y + 15, true);
+    else seek(pad, e, e.x + (e.x < FIELD.WIDTH / 2 ? 8 : -8), FIELD.Y_MAX - PLAYAI.BACK_LINE, true);
     return pad;
   }
 
@@ -293,8 +297,9 @@ function routePad(e, pad, ctx, play, game) {
   const d = seek(pad, e, wp.x, wp.y, true);
   if (d < 1.6 && e.routeStep < e.route.length - 1) e.routeStep++;
   else if (d < 1.2 && e.routeStep === e.route.length - 1) {
-    // Past the last waypoint — keep working upfield so the play doesn't stall.
-    seek(pad, e, e.x, e.y + 15, true);
+    // THE ROUTE IS OVER, and it has to stay over. He used to turn round as soon as he was a step past the last
+    // point and run back to it, over and over, while the throw went where he should have been.
+    e.routeStep = e.route.length;
   }
   return pad;
 }
@@ -361,7 +366,7 @@ function qbPad(e, pad, ctx) {
     brain.decided = true;
     brain.scram = false;
     // What kind of afternoon it is: he sees each man a little wrong, less so the better he is.
-    brain.misread = offense.map(() => (rand() * 2 - 1) * 1.3 / witsOf(e));
+    brain.misread = offense.map(() => (rand() * 2 - 1) * PLAYAI.MISREAD / witsOf(e));
     // Under duress the CPU sometimes FORCES it into coverage. Without this it never throws a
     // pickable ball, and interceptions only ever happen to the player.
     brain.panics = rand() < PLAYAI.QB_FORCE_THROW / witsOf(e);
@@ -408,29 +413,38 @@ function qbPad(e, pad, ctx) {
  * A man five yards open and running into a safety is covered; one with a corner on his hip who is
  * about to break the other way is not.
  */
+export function throwLook(qb, r, defense) {
+  const T = clamp(Math.hypot(r.x - qb.x, r.y - qb.y) / BALL.BULLET_SPEED, BALL.MIN_FLIGHT, BALL.MAX_FLIGHT);
+  const p = predictAlongRoute(r, T);
+  const depth = p.y - qb.y;
+  let sep = 12;
+  let spare = 9;
+  let inLane = false;
+  const lx = p.x - qb.x;
+  const ly = p.y - qb.y;
+  const ll = Math.hypot(lx, ly) || 1;
+  for (const d of defense) {
+    if (d.state === 'down' || d.state === 'getup') continue;
+    sep = Math.min(sep, Math.hypot(d.x + d.vx * T * 0.6 - p.x, d.y + d.vy * T * 0.6 - p.y));
+    // How long after the ball he gets there. Below nothing, he is there first.
+    const away = Math.max(0, Math.hypot(d.x - p.x, d.y - p.y) - BALL.CATCH_RADIUS);
+    spare = Math.min(spare, away / PLAYAI.CLOSING + PLAYAI.BALL_REACT - T);
+    const along = ((d.x - qb.x) * lx + (d.y - qb.y) * ly) / ll;
+    // Close to the passer it goes over their heads; it is the middle of the throw that gets picked.
+    if (along < 5 || along > ll - 2) continue;
+    if (Math.abs((d.x - qb.x) * ly - (d.y - qb.y) * lx) / ll < PLAYAI.LANE_BLOCKED) inLane = true;
+  }
+  return { sep, spare, inLane, depth, T, x: p.x };
+}
+
 function readField(qb, ctx) {
   const { offense, defense } = ctx;
   const see = qb.ai.misread;
   let best = null;
   offense.forEach((r, i) => {
     if (!r.eligible || r === qb || r.state === 'down' || r.state === 'getup') return;
-    const T = clamp(Math.hypot(r.x - qb.x, r.y - qb.y) / BALL.BULLET_SPEED, BALL.MIN_FLIGHT, BALL.MAX_FLIGHT);
-    const p = predictAlongRoute(r, T);
-    const depth = p.y - qb.y;
-    if (depth < 1.5 || p.x < 1 || p.x > FIELD.WIDTH - 1) return;
-    let sep = 12;
-    let inLane = false;
-    const lx = p.x - qb.x;
-    const ly = p.y - qb.y;
-    const ll = Math.hypot(lx, ly) || 1;
-    for (const d of defense) {
-      if (d.state === 'down' || d.state === 'getup') continue;
-      sep = Math.min(sep, Math.hypot(d.x + d.vx * T * 0.6 - p.x, d.y + d.vy * T * 0.6 - p.y));
-      const along = ((d.x - qb.x) * lx + (d.y - qb.y) * ly) / ll;
-      // Close to the passer it goes over their heads; it is the middle of the throw that gets picked.
-      if (along < 5 || along > ll - 2) continue;
-      if (Math.abs((d.x - qb.x) * ly - (d.y - qb.y) * lx) / ll < PLAYAI.LANE_BLOCKED) inLane = true;
-    }
+    const { sep, inLane, depth, x } = throwLook(qb, r, defense);
+    if (depth < 1.5 || x < 1 || x > FIELD.WIDTH - 1) return;
     const score = Math.min(sep, 8) + Math.min(depth, 35) * PLAYAI.DEEP_WORTH - (inLane ? 2.4 : 0) + (see?.[i] || 0);
     if (!best || score > best.score) best = { who: r, score, sep, depth };
   });
