@@ -41,7 +41,7 @@ const put = (a, i, c, w = 1) => { const v = typeof c === 'string' ? rgb01(c) : c
 const dressed = new Map();
 /** The palette row and the list of mesh parts for a player. Cached per man per uniform. */
 export function dressPlayer(e, teamIdx) {
-  const key = `${e.color}|${e.colorAccent}|${e.kit?.id || ''}|${e.name?.last || ''}|${e.name?.first || ''}|${e.num}|${e.role}`;
+  const key = `${teamIdx}|${e.color}|${e.colorAccent}|${e.kit?.id || ''}|${e.name?.last || ''}|${e.name?.first || ''}|${e.num}|${e.role}`;
   let d = dressed.get(key);
   if (d) return d;
   const u = uniformFor(e);
@@ -57,8 +57,8 @@ export function dressPlayer(e, teamIdx) {
   a.set([e.num ?? -1, markCell(teamIdx), 0, 0], 22 * 4);
   a.set([0, 0, 0, ((e.num ?? 7) * 37 % 10) / 10], 23 * 4);
   put(a, 26, lum(u.helmet) > 0.55 ? '#1b1e24' : '#f1f1ec');
-  const parts = ['body', 'shell', `mask_${l.mask}`];
-  if (l.visor === 'tint') parts.push('visor');
+  const parts = ['body', 'shell', 'hardware', `mask_${l.mask}`];
+  if (l.visor === 'tint' || e.star || e.num % 3 === 0) parts.push('visor');
   if (l.hair) parts.push('hair');
   if (l.towel) parts.push('towel');
   d = { look: a, parts };
@@ -316,7 +316,7 @@ export function createScene(quality) {
     for (const e of pb.cast) {
       const rig = rigOf(e);
       animateBody(rig, e, contextOf(e, rig, { ents: pb.cast, ball, bv, live: true, inPlay: true, losY: pb.clip.losY ?? 0, carrier, flying, throwing: pb.throwing }), td);
-      solve(rig, { x: e.dx, y: e.dy, z: e.dz, height: drawHeightOf(e), girth: girthOf(e), head: e.headScale ?? 1 });
+      solve(rig, { x: e.dx, y: e.dy, z: e.dz, height: drawHeightOf(e) * 1.115, girth: girthOf(e) * 1.17, head: (e.headScale ?? 1) * 1.17 });
       people.push(personOf(rig, 'player', dressPlayer(e, (pb.clip.matchup || state.matchup)[e.team]), (l) => { l[22 * 4 + 3] = e.onFire ? 1 : 0; }));
       if (carrier === e) held = { p: rig.ball.p, a: rig.ball.a, roll: 0, size: 0.42 };
       vsprites.set([e.dx, e.dy, 0.012, 0.8, 0, 0, 0, 0.42, 10, 0, 1, 0], n++ * 12);
@@ -462,7 +462,7 @@ export function createScene(quality) {
           const c = contextOf(e, rig, { ents, ball, bv, live, inPlay: g.phase === 'live', losY: g.losY, carrier, flying, throwing, charge: seat ? seat.charge : 0 });
           animateBody(rig, e, c, dt);
           if (!visible(cam, e.dx, e.dy)) continue;
-          solve(rig, { x: e.dx, y: e.dy, z: e.dz, height: drawHeightOf(e), girth: girthOf(e), head: e.headScale ?? 1 });
+          solve(rig, { x: e.dx, y: e.dy, z: e.dz, height: drawHeightOf(e) * 1.115, girth: girthOf(e) * 1.17, head: (e.headScale ?? 1) * 1.17 });
           people.push(personOf(rig, 'player', dressPlayer(e, state.matchup[e.team]), (l) => {
             l[22 * 4 + 2] = clamp((e.hitFlash || 0) * 2, 0, 0.17);
             l[22 * 4 + 3] = e.onFire ? 1 : 0;

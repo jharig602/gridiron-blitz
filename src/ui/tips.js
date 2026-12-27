@@ -55,10 +55,12 @@ export function updateTips(s, dt) {
 export function drawTip(ctx) {
   if (!now) return;
   const a = clamp(now.t * 5, 0, 1);
-  setFont(ctx, 19);
-  const w = Math.min(820, ctx.measureText(now.text).width + 92);
-  const x = clamp(VIEW_W / 2 + 90 - w / 2, 380, VIEW_W - 30 - w);
-  const y = VIEW_H - 112 + (1 - a) * 12;
+  const touch = isTouchEnabled();
+  const size = touch ? 15 : 18;
+  setFont(ctx, size);
+  const w = Math.min(touch ? 548 : 818, ctx.measureText(now.text).width + 77);
+  const x = touch ? 649 - w / 2 : clamp(VIEW_W / 2 + 90 - w / 2, 380, VIEW_W - 30 - w);
+  const y = VIEW_H - 74 + (1 - a) * 12;
   ctx.save();
   ctx.globalAlpha = a;
   ctx.fillStyle = 'rgba(10,16,28,0.92)';
@@ -68,6 +70,9 @@ export function drawTip(ctx) {
   ctx.lineWidth = 2;
   ctx.stroke();
   boldText(ctx, 'TIP', x + 18, y + 30, 15, '#7fd6ff');
-  boldText(ctx, now.text, x + 60, y + 30, 19, '#ffffff');
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#fff';
+  setFont(ctx, size);
+  ctx.fillText(now.text, x + 56, y + 29, w - 69);
   ctx.restore();
 }

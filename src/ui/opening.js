@@ -98,19 +98,48 @@ export function drawOpening(ctx, op) {
     boldText(ctx, op.big, VIEW_W / 2, y + 146, fit(ctx, op.big, 820, 40), '#ffffff', 'center');
     boldText(ctx, `${away.name.toUpperCase()}  AT  ${home.name.toUpperCase()}`, VIEW_W / 2, y + 176, 18, '#9fb2cc', 'center');
   } else if (id === 'matchup') {
-    const y = 236;
-    const push = (1 - ease) * 240;
-    slab(ctx, 90 - push, y, 480, 170, main(away));
-    slab(ctx, 710 + push, y, 480, 170, main(home));
-    side(ctx, op, 1, 90 - push, y, 480);
-    side(ctx, op, 0, 710 + push, y, 480);
-    boldText(ctx, 'AT', VIEW_W / 2, y + 102, 44, gold, 'center');
-    if (op.tag) boldText(ctx, op.tag, VIEW_W / 2, y - 28, 34, gold, 'center');
-    ctx.fillStyle = 'rgba(6,9,16,0.72)';
-    roundRect(ctx, VIEW_W / 2 - 300, y + 188, 600, op.sky ? 64 : 38, 10);
-    ctx.fill();
-    boldText(ctx, `ON THE CALL:  ${onAir.crew.pbp.name}  &  ${onAir.crew.color.name}`, VIEW_W / 2, y + 212, 19, '#dfe6f0', 'center');
-    if (op.sky) boldText(ctx, op.sky, VIEW_W / 2, y + 240, 17, '#9fd2ff', 'center');
+    for (const i of [1, 0]) {
+      const t = op.teams[i];
+      const info = op.sides[i];
+      const x = (i ? 342 : 938) + (i ? -1 : 1) * (1 - ease) * 340;
+      ctx.save();
+      ctx.translate(x, 318);
+      const g = ctx.createLinearGradient(0, -196, 0, 186);
+      g.addColorStop(0, t.color);
+      g.addColorStop(1, '#030a1d');
+      ctx.beginPath();
+      ctx.moveTo(-245, -185); ctx.lineTo(333, -185);
+      ctx.lineTo(245, 185); ctx.lineTo(-333, 185); ctx.closePath();
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.clip();
+      ctx.strokeStyle = t.accent;
+      ctx.lineWidth = 9;
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff10';
+      for (let j = -360; j < 500; j += 56) {
+        ctx.fill(new Path2D('M' + j + ' -185h21l-88 370h-21Z'));
+      }
+      teamBadge(ctx, op.matchup[i], 0, -62, 82);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#cfddfa';
+      ctx.font = '800 20px system-ui, sans-serif';
+      ctx.fillText(t.city.toUpperCase(), 0, 81, 400);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'italic 900 48px system-ui, sans-serif';
+      ctx.fillText(t.name.toUpperCase(), 0, 128, 438);
+      const star = info.star;
+      const note = [info.record, star && ('★ ' + star.role + '  ' + star.name.last.toUpperCase())].filter(Boolean);
+      ctx.fillStyle = gold;
+      ctx.font = '800 18px system-ui, sans-serif';
+      ctx.fillText(note.join('    /    '), 0, 161, 420);
+      ctx.restore();
+    }
+    boldText(ctx, 'VS', 640, 341, 58, gold, 'center');
+    if (op.tag) boldText(ctx, op.tag, 640, 111, 32, gold, 'center');
+    slab(ctx, 300, 526, 680, op.sky ? 75 : 46, gold);
+    boldText(ctx, `ON THE CALL    ${onAir.crew.pbp.name}  &  ${onAir.crew.color.name}`, 640, 556, 19, '#dfe6f0', 'center');
+    if (op.sky) boldText(ctx, op.sky, 640, 583, 17, '#9fd2ff', 'center');
   } else if (id === 'booth') {
     slab(ctx, 240 - (1 - ease) * 160, 440, 800, 128, gold);
     boldText(ctx, 'IN THE BOOTH', VIEW_W / 2, 480, 18, '#9fb2cc', 'center');

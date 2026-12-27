@@ -1,5 +1,7 @@
+import { haveBadges } from '../ui/art.js';
 import { FIELD, CAM, VIEW_W, VIEW_H } from '../tuning.js';
 import { clamp } from '../core/mathx.js';
+import { fieldPaint } from '../gl/paint.js';
 import { drawSky, drawStands } from './stadium.js';
 
 /**
@@ -12,9 +14,9 @@ import { drawSky, drawStands } from './stadium.js';
  * special-casing.
  */
 
-const TURF_A = '#1f6b32';
-const TURF_B = '#1a5c2b';
-const TURF_OOB = '#123f20';
+const TURF_A = '#197547';
+const TURF_B = '#125e39';
+const TURF_OOB = '#08382b';
 const CHALK = '#eef3ee';
 
 /** Near and far world-y that the frustum can actually show. */
@@ -101,6 +103,31 @@ export function drawFalling(ctx, sky, t) {
   ctx.restore();
 }
 
+// Reuse the painted crests and end zones at a smaller resolution. Project a few dozen
+// horizontal strips, with more near the camera, so the logo stays planted as the view pans.
+let paint;
+const PPY = 16;
+function artwork(ctx, cam, r, home, y0, y1, x0, x1) {
+  if (home == null || y1 <= r.near || y0 >= r.far) return;
+  if (paint?.home !== home || paint.badges !== haveBadges()) paint = { home, badges: haveBadges(), image: fieldPaint(home, PPY) };
+  const far = cam.project(0, Math.min(y1, r.far));
+  const near = cam.project(0, Math.max(y0, r.near));
+  const top = Math.max(0, Math.round(far.sy));
+  const bottom = Math.min(VIEW_H, Math.round(near.sy));
+  const baseline = CAM.HORIZON;
+  const yard = (sy) => clamp(cam.y - CAM.BACK + CAM.HEIGHT * CAM.FOCAL / Math.max(0.1, sy - baseline), y0, y1);
+  const stride = bottom - top < 125 ? 1 : 2;
+  for (let sy = top; sy < bottom; sy += stride) {
+    const h = Math.min(stride, bottom - sy);
+    const a = yard(sy), b = yard(sy + h);
+    const q = cam.project(x0, (a + b) * 0.5);
+    if (q.visible && a > b) {
+      ctx.drawImage(paint.image, x0 * PPY, (110 - a) * PPY, (x1 - x0) * PPY, (a - b) * PPY,
+        q.sx, sy, (x1 - x0) * q.s, h);
+    }
+  }
+}
+
 export function drawField(ctx, cam, state) {
   const snowy = state.sky?.kind === 'snow';
   const wet = state.sky?.kind === 'rain';
@@ -128,9 +155,20 @@ export function drawField(ctx, cam, state) {
     if (groundQuad(ctx, cam, 0, FIELD.WIDTH, y0, y1)) ctx.fill();
   }
 
-  // --- endzones ------------------------------------------------------------------------------
-  drawEndzone(ctx, cam, r, FIELD.Y_MIN, 0, state.homeColor || '#7a1220');
-  drawEndzone(ctx, cam, r, 100, FIELD.Y_MAX, state.awayColor || '#12407a');
+  if (!snowy) {
+    ctx.fillStyle = 'rgba(160,235,185,0.065)';
+    for (let x = 0; x < FIELD.WIDTH; x += FIELD.WIDTH / 5) {
+      if (groundQuad(ctx, cam, x, x + FIELD.WIDTH / 10, fieldNear, fieldFar)) ctx.fill();
+    }
+  }
+  const home = state.matchup?.[0];
+  if (home != null) {
+    artwork(ctx, cam, r, home, -10, 0, 0, FIELD.WIDTH);
+    artwork(ctx, cam, r, home, 100, 110, 0, FIELD.WIDTH);
+  } else {
+    drawEndzone(ctx, cam, r, FIELD.Y_MIN, 0, state.homeColor || '#7a1220');
+    drawEndzone(ctx, cam, r, 100, FIELD.Y_MAX, state.awayColor || '#12407a');
+  }
 
   // --- yard lines ----------------------------------------------------------------------------
   // Full cross-field lines ONLY every 5 yards. Drawing one at every yard turns the field into a
@@ -166,6 +204,11 @@ export function drawField(ctx, cam, state) {
     groundLine(ctx, cam, FIELD.WIDTH - 0.85, FIELD.WIDTH, y, 0.13, CHALK, 0.55);
   }
 
+  ctx.save();
+  ctx.globalAlpha = snowy ? 0.62 : 0.93;
+  artwork(ctx, cam, r, home, 41.5, 58, FIELD.WIDTH / 2 - 14.1, FIELD.WIDTH / 2 + 14.1);
+  ctx.restore();
+
   // --- goal lines, thick ---------------------------------------------------------------------
   groundLine(ctx, cam, 0, FIELD.WIDTH, 0, 0.5, '#ffffff', 1);
   groundLine(ctx, cam, 0, FIELD.WIDTH, 100, 0.5, '#ffffff', 1);
@@ -176,6 +219,11 @@ export function drawField(ctx, cam, state) {
 
   // --- yardage numbers -----------------------------------------------------------------------
   drawNumbers(ctx, cam, r);
+
+  const game = state.game;
+  if (state.screen === 'game' && game && !game.isKickoff && ['playcall', 'presnap', 'live'].includes(game.phase)) {
+    groundLine(ctx, cam, 0, FIELD.WIDTH, game.losY, 0.28, '#3096ff', game.phase === 'live' ? 0.55 : 0.9);
+  }
 
   // --- first down marker ---------------------------------------------------------------------
   if (state.firstDownY != null) {

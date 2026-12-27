@@ -1,3 +1,4 @@
+import { teamBadge } from './badge.js';
 import { VIEW_W, VIEW_H, RULES } from '../tuning.js';
 import { clamp } from '../core/mathx.js';
 import { boldText, roundRect } from '../core/draw.js';
@@ -19,14 +20,20 @@ function diagram(ctx, card, x, y, w, h, defense) {
   ctx.save();
   ctx.beginPath();
   roundRect(ctx, x, y, w, h, 6);
-  ctx.fillStyle = 'rgba(24,66,38,0.95)';
+  ctx.fillStyle = defense ? '#43224e' : '#063443';
   ctx.fill();
   ctx.clip();
   const low = defense ? -3 : -8;
   const span = defense ? 33 : 35;
   const X = (v) => x + w / 2 + (v * w) / 44;
   const Y = (v) => y + h - ((v - low) * h) / span;
-  ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+  ctx.fillStyle = '#ffffff0e';
+  for (let yard = -10; yard <= 30; yard += 10) ctx.fillRect(x, Y(yard + 5), w, Y(yard) - Y(yard + 5));
+  ctx.fillStyle = '#ffffff50';
+  for (let yard = -5; yard <= 25; yard += 2.5) {
+    for (const side of [-1, 1]) ctx.fillRect(X(side * 15), Y(yard), 3, 1);
+  }
+  ctx.strokeStyle = '#8cdeff99';
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(x, Y(0));
@@ -91,7 +98,7 @@ function diagram(ctx, card, x, y, w, h, defense) {
     elig.forEach((s, i) => {
       if (card.kind !== 'pass' && i === ball) return;
       const r = routeFor(card.assign?.[i] || 'go', s.dx < 0 ? -1 : 1);
-      path([[s.dx, s.dy], ...r.map((p) => [clamp(s.dx + p.x, -20, 20), Math.min(25, s.dy + p.y)])], card.kind === 'pass' ? '#ffe08a' : 'rgba(255,255,255,0.35)', card.kind === 'pass' ? 2 : 1.3);
+      path([[s.dx, s.dy], ...r.map((p) => [clamp(s.dx + p.x, -20, 20), Math.min(25, s.dy + p.y)])], card.kind === 'pass' ? ['#50f3ff', '#ffdb32', '#ff795d'][i % 3] : '#9dc3db8c', card.kind === 'pass' ? 2.8 : 1.6);
     });
     if (card.kind === 'option') {
       const side = card.optionSide || 1;
@@ -120,19 +127,34 @@ function grid(ctx, seat, x, y, w, two, zones) {
     boldText(ctx, `${who}LOCKED IN`, x + w / 2, y + 160, two ? 26 : 30, '#8fd6a0', 'center');
     return;
   }
-  boldText(ctx, `${who}${page.title}`, x + w / 2, y - 14, two ? 21 : 26, '#ffd23f', 'center');
+  const ribbon = ctx.createLinearGradient(x, 0, x + w, 0);
+  const accent = seat.onDefense ? '#fa704c' : '#44e0ff';
+  ribbon.addColorStop(0, '#09172a');
+  ribbon.addColorStop(0.5, seat.onDefense ? '#7e2347' : '#184790');
+  ribbon.addColorStop(1, '#09172a');
+  ctx.fillStyle = ribbon;
+  ctx.fillRect(x, y - 56, w, 47);
+  ctx.fillStyle = accent;
+  ctx.fillRect(x, y - 11, w, 2);
+  ctx.save();
+  ctx.font = 'italic 900 ' + (two ? 19 : 25) + 'px system-ui, sans-serif';
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  const unit = seat.onDefense ? 'DEFENSE' : 'OFFENSE';
+  ctx.fillText(who + (two ? '' : unit + '  /  ') + page.title, x + w / 2, y - 24, w - 240);
+  ctx.restore();
   if (c.pages.length > 1) {
     for (const [id, bx, glyph] of [['page-prev', x, '‹'], ['page-next', x + w - 96, '›']]) {
-      ctx.fillStyle = 'rgba(14,20,32,0.92)';
-      roundRect(ctx, bx, y - 38, 96, 30, 7);
+      ctx.fillStyle = '#203455';
+      roundRect(ctx, bx, y - 51, 96, 36, 4);
       ctx.fill();
-      boldText(ctx, glyph === '‹' ? '‹ PAGE' : 'PAGE ›', bx + 48, y - 17, 15, '#b9c8de', 'center');
-      if (zones) zones.push({ id, x: bx, y: y - 42, w: 96, h: 38 });
+      boldText(ctx, glyph === '‹' ? '‹ PAGE' : 'PAGE ›', bx + 48, y - 27, 15, '#b9c8de', 'center');
+      if (zones) zones.push({ id, x: bx, y: y - 56, w: 96, h: 47 });
     }
     c.pages.forEach((_, i) => {
       ctx.fillStyle = i === c.page ? '#ffd23f' : 'rgba(255,255,255,0.28)';
       ctx.beginPath();
-      ctx.arc(x + w / 2 + (i - (c.pages.length - 1) / 2) * 15, y - 48, 4, 0, Math.PI * 2);
+      ctx.arc(x + w / 2 + (i - (c.pages.length - 1) / 2) * 15, y - 65, 4, 0, Math.PI * 2);
       ctx.fill();
     });
   }
@@ -143,21 +165,27 @@ function grid(ctx, seat, x, y, w, two, zones) {
     const cy = y + row * (ch + gap);
     const on = row === c.row;
     ctx.save();
-    ctx.globalAlpha = on ? 1 : 0.68;
-    ctx.fillStyle = on ? 'rgba(36,54,84,0.97)' : 'rgba(12,17,27,0.94)';
-    roundRect(ctx, cx, cy, cw, ch, 9);
+    ctx.globalAlpha = on ? 1 : 0.9;
+    const tint = ctx.createLinearGradient(cx, cy, cx + cw, cy + ch);
+    tint.addColorStop(0, on ? (seat.onDefense ? '#9a2e45' : '#1264b2') : '#243958');
+    tint.addColorStop(1, on ? '#0e234c' : '#040e23');
+    ctx.fillStyle = tint;
+    roundRect(ctx, cx, cy, cw, ch, 4);
     ctx.fill();
     ctx.strokeStyle = on ? '#ffd23f' : 'rgba(140,170,215,0.28)';
     ctx.lineWidth = on ? 3 : 1.5;
-    roundRect(ctx, cx, cy, cw, ch, 9);
+    roundRect(ctx, cx, cy, cw, ch, 4);
     ctx.stroke();
-    const dw = two ? 64 : 92;
-    diagram(ctx, card, cx + 6, cy + 6, dw - 4, ch - 12, seat.onDefense);
+    ctx.fillStyle = on ? '#ffd23f' : accent;
+    ctx.fillRect(cx + 1, cy + 4, 4, ch - 8);
+    const dw = two ? 66 : 104;
+    diagram(ctx, card, cx + 8, cy + 6, dw - 6, ch - 12, seat.onDefense);
     const tx = cx + dw + 9;
-    const tw = cx + cw - tx - 8;
+    const featured = c.star && c.star.id === card.id;
+    const tw = cx + cw - tx - (featured ? 29 : 8);
     // Two lines for the name if it needs them: these are read at a glance from a couch.
     const words = card.name.split(' ');
-    const size = two ? 13 : 18;
+    const size = two ? 13 : 19;
     ctx.font = `900 ${size}px "Arial Black", system-ui, sans-serif`;
     const lines = [''];
     for (const word of words) {
@@ -170,26 +198,29 @@ function grid(ctx, seat, x, y, w, two, zones) {
       boldText(ctx, l, tx, cy + (two ? 21 : 28) + k * (size + 3), wide > tw ? (size * tw) / wide : size, '#fff');
     });
     if (!two) {
-      ctx.font = '600 11.5px system-ui, sans-serif';
-      ctx.fillStyle = 'rgba(190,205,225,0.78)';
+      ctx.font = '600 14px system-ui, sans-serif';
+      ctx.fillStyle = '#c1d7ee';
       ctx.textAlign = 'left';
       let line = '';
       let ly = cy + 28 + lines.length * 20 - 4;
       for (const word of String(card.blurb || '').split(' ')) {
-        if (ctx.measureText(`${line} ${word}`).width > tw && line) { ctx.fillText(line, tx, ly); ly += 14; line = word; if (ly > cy + ch - 6) { line = ''; break; } } else line = line ? `${line} ${word}` : word;
+        if (ctx.measureText(`${line} ${word}`).width > tw - (on && ly > cy + ch - 32 ? 38 : 0) && line) { ctx.fillText(line, tx, ly); ly += 14; line = word; if (ly > cy + ch - 6) { line = ''; break; } } else line = line ? `${line} ${word}` : word;
       }
       if (line && ly <= cy + ch - 6) ctx.fillText(line, tx, ly);
     }
     if (on) {
       const s = two ? 20 : 25;
-      const name = badge(p2 ? 1 : 0, i % 3);
+      const name = isTouchEnabled() && !p2 ? '›' : badge(p2 ? 1 : 0, i % 3);
       const bw = name.length > 2 ? s + (name.length - 2) * 9 : s;
       ctx.fillStyle = '#ffd23f';
       roundRect(ctx, cx + cw - bw - 6, cy + ch - s - 6, bw, s, 6);
       ctx.fill();
-      boldText(ctx, name, cx + cw - bw / 2 - 6, cy + ch - s / 2 + (two ? -1 : 0), two ? 14 : 17, '#1a1405', 'center');
+      ctx.font = '900 ' + (two ? 14 : 17) + 'px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#051329';
+      ctx.fillText(name, cx + cw - bw / 2 - 6, cy + ch - s / 2 + (two ? -1 : 0), bw - 3);
     }
-    if (c.star && c.star.id === card.id) boldText(ctx, '★', cx + cw - 9, cy + (two ? 19 : 24), two ? 15 : 19, '#ffd23f', 'right');
+    if (featured) boldText(ctx, '★', cx + cw - 9, cy + (two ? 19 : 24), two ? 15 : 19, '#ffd23f', 'right');
     ctx.restore();
     if (zones) zones.push({ id: i, x: cx, y: cy, w: cw, h: ch });
   });
@@ -211,7 +242,12 @@ export function drawPlayGrid(ctx, state, g) {
   // One finger, one mouse: they belong to player one.
   const zones = [];
   if (two) seats.forEach((s, i) => grid(ctx, s, 24 + i * 628, y, 604, true, s.slot === 0 ? zones : null));
-  else grid(ctx, seats[0], (VIEW_W - 1000) / 2, y, 1000, false, zones);
+  else {
+    const seat = seats[0];
+    const club = state.matchup[seat.team];
+    grid(ctx, seat, 92, y, 1096, false, zones);
+    for (const x of [246, 1034]) teamBadge(ctx, club, x, y - 33, 20);
+  }
 
   const bottom = y + 3 * (two ? 76 : 98) + 2 * (two ? 7 : 10);
   const pc = clamp(g.playClock / RULES.PLAY_CLOCK, 0, 1);

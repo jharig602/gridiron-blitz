@@ -1,3 +1,4 @@
+import { modeArt } from './art.js';
 import { VIEW_W } from '../tuning.js';
 import { clamp } from '../core/mathx.js';
 import { boldText, roundRect } from '../core/draw.js';
@@ -98,7 +99,7 @@ export function drawList(ctx, list, rows, cols, opts) {
     const sel = idx === list.index;
 
     if (sel) {
-      ctx.fillStyle = 'rgba(52,74,110,0.92)';
+      ctx.fillStyle = '#14488a';
       roundRect(ctx, x, ry + 2, w, rowH - 4, 5);
       ctx.fill();
       ctx.strokeStyle = accent;
@@ -106,7 +107,7 @@ export function drawList(ctx, list, rows, cols, opts) {
       roundRect(ctx, x, ry + 2, w, rowH - 4, 5);
       ctx.stroke();
     } else if (k % 2) {
-      ctx.fillStyle = 'rgba(255,255,255,0.028)';
+      ctx.fillStyle = '#31518833';
       ctx.fillRect(x, ry + 2, w, rowH - 4);
     }
 
@@ -160,7 +161,7 @@ export function drawActions(ctx, actions, y, activeIndex = -1) {
     const w = widths[i];
     const on = i === activeIndex;
     const dim = a.disabled;
-    ctx.fillStyle = dim ? 'rgba(14,20,32,0.6)' : on ? 'rgba(48,70,104,0.96)' : 'rgba(14,20,32,0.92)';
+    ctx.fillStyle = dim ? 'rgba(14,20,32,0.6)' : on ? '#174892' : '#112646';
     roundRect(ctx, x, y, w, 36, 7);
     ctx.fill();
     ctx.strokeStyle = dim ? 'rgba(120,140,170,0.2)' : on ? '#ffd23f' : 'rgba(140,170,215,0.35)';
@@ -177,16 +178,21 @@ export function drawActions(ctx, actions, y, activeIndex = -1) {
 
 /** The dark panel every career screen sits on. */
 export function drawFrame(ctx, title, subtitle) {
-  ctx.fillStyle = '#080b12';
+  ctx.fillStyle = '#060e1f';
   ctx.fillRect(0, 0, VIEW_W, 720);
 
   // A band behind the heading, so a long team name never runs into the table below it.
   const grad = ctx.createLinearGradient(0, 0, 0, 96);
-  grad.addColorStop(0, 'rgba(26,38,58,0.95)');
+  grad.addColorStop(0, '#164585');
   grad.addColorStop(1, 'rgba(8,11,18,0.2)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, VIEW_W, 96);
 
+  ctx.save();
+  ctx.globalAlpha = 0.38;
+  modeArt(ctx, 1, 0, 0, 262, 81);
+  modeArt(ctx, 1, VIEW_W - 262, 0, 262, 81);
+  ctx.restore();
   boldText(ctx, title, VIEW_W / 2, 46, 30, '#ffd23f', 'center');
   if (subtitle) {
     ctx.font = '700 15px system-ui, sans-serif';

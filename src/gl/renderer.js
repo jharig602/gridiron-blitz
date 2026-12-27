@@ -1,3 +1,4 @@
+import { haveBadges } from '../ui/art.js';
 import { CAM, VIEW_W, VIEW_H, FIELD, WEATHER } from '../tuning.js';
 import * as SH from './shaders.js';
 import { mul, perspective, lookAt, ortho, norm, cross } from './mat.js';
@@ -113,7 +114,7 @@ export function createRenderer(quality = 'high') {
   let P;
   try {
     P = {
-      person: make(SH.PERSON_VS, SH.PERSON_FS), personZ: make(SH.PERSON_SHADOW_VS, SH.DEPTH_FS),
+      ink: make(SH.INK_VS, SH.INK_FS), person: make(SH.PERSON_VS, SH.PERSON_FS), personZ: make(SH.PERSON_SHADOW_VS, SH.DEPTH_FS),
       field: make(SH.FIELD_VS, SH.FIELD_FS), prop: make(SH.PROP_VS, SH.PROP_FS), propZ: make(SH.PROP_VS, SH.DEPTH_FS),
       ball: make(SH.PROP_VS, SH.BALL_FS), screen: make(SH.SCREEN_VS, SH.SCREEN_FS), crowd: make(SH.CROWD_VS, SH.CROWD_FS),
       sky: make(SH.SKY_VS, SH.SKY_FS), sprite: make(SH.SPRITE_VS, SH.SPRITE_FS), fall: make(SH.FALL_VS, SH.FALL_FS), glass: make(SH.PROP_VS, SH.GLASS_FS),
@@ -252,6 +253,7 @@ export function createRenderer(quality = 'high') {
   gl.drawBuffers([gl.NONE]);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
+  let paintedBadges = haveBadges();
   const tex = { digits: image(digitAtlas()), marks: image(markAtlas()), paint: null, ribbon: null, wall: null, board: null };
   const board = createBoard();
   tex.board = image(board.canvas);
@@ -316,8 +318,13 @@ export function createRenderer(quality = 'high') {
     /** `roof` is false, true, or 'glass'. */
     setVenue(home, away, roofed = false) {
       const key = `${home}|${away}|${level}|${roofed}`;
-      if (key === venue) return;
-      const newHome = venue.split('|')[0] !== String(home);
+      const refresh = paintedBadges !== haveBadges();
+      if (key === venue && !refresh) return;
+      if (refresh) {
+        fillTex(tex.marks, markAtlas());
+        paintedBadges = haveBadges();
+      }
+      const newHome = refresh || venue.split('|')[0] !== String(home);
       venue = key;
       openEnd = roofed !== true;
       plan = roofed === 'glass' ? 'glass' : openEnd;
@@ -430,7 +437,7 @@ export function createRenderer(quality = 'high') {
       for (const part in lists[m]) {
         const r = meshes[m].ranges[part];
         if (!r) continue;
-        runs.push({ m, r, off: all.length, n: lists[m][part].length });
+        runs.push({ m, part, r, off: all.length, n: lists[m][part].length });
         all.push(...lists[m][part]);
       }
     }
@@ -438,8 +445,9 @@ export function createRenderer(quality = 'high') {
       gl.bindBuffer(gl.ARRAY_BUFFER, slots);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(all), gl.DYNAMIC_DRAW);
     }
-    const drawPeople = () => {
+    const drawPeople = (ink = false) => {
       for (const d of runs) {
+        if (ink && (d.m !== 'player' || (d.part !== 'body' && d.part !== 'shell'))) continue;
         gl.bindVertexArray(meshes[d.m].vao);
         gl.bindBuffer(gl.ARRAY_BUFFER, slots);
         gl.vertexAttribPointer(ATTR.aSlot, 1, gl.FLOAT, false, 4, d.off * 4);
@@ -513,7 +521,11 @@ export function createRenderer(quality = 'high') {
     };
     const use = (p, extra) => { gl.useProgram(p.p); set(p, light); if (extra) set(p, extra); };
 
-    if (count) { use(P.person); drawPeople(); }
+    if (count) {
+      if (level === 'high') { use(P.ink); drawPeople(true); }
+      use(P.person);
+      drawPeople();
+    }
     if (ballM) { use(P.ball, { uModel: ballM, uAlpha: v.ball.alpha ?? 1 }); drawProps(ball); }
 
     const { bowl, screens, lamps, glass } = v.venue ? building(plan) : {};

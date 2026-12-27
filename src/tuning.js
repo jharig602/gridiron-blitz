@@ -50,8 +50,8 @@ export const FIELD = {
 // the lookahead push still reads.
 export const CAM = {
   FOCAL: 1200,             // px per yard at 1 yard of depth
-  HEIGHT: 7.0,             // yards above the turf
-  BACK: 22.0,              // yards behind the tracked entity
+  HEIGHT: 6.0,             // yards above the turf
+  BACK: 19.8,              // yards behind the tracked entity
   HORIZON: VIEW_H * 0.30,  // screen y that infinite depth converges to
   NEAR: 5.0,               // cull closer than this (a body at d=5 fills the screen — intended)
   // Cull past this. Far enough to reach the back of the far STANDS from inside your own end zone

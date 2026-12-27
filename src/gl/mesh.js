@@ -244,23 +244,29 @@ function arms(b) {
     const h = s < 0 ? B.handL : B.handR;
     b.loft([
       { p: [x * 0.96, 0, 1.545], rx: 0.07, ry: 0.08, mat: M.JERSEY, b0: B.chest, b1: u, w: 0.6 },
-      { p: [x, 0, 1.47], rx: 0.09, ry: 0.097, mat: M.JERSEY, b0: u },
-      { p: [x, 0, 1.39], rx: 0.09, ry: 0.096, mat: M.JERSEY, b0: u },
-      { p: [x, 0, sleeve], rx: 0.086, ry: 0.092, mat: M.JERSEY, b0: u },
-      { p: [x, 0, sleeve], rx: 0.071, ry: 0.077, mat: cuffMat, b0: u },
-      { p: [x, 0.004, 1.27], rx: 0.069, ry: 0.076, mat: cuffMat, b0: u },
+      { p: [x, 0, 1.47], rx: 0.111, ry: 0.112, mat: M.JERSEY, b0: u },
+      { p: [x, 0, 1.39], rx: 0.105, ry: 0.101, mat: M.JERSEY, b0: u },
+      { p: [x, 0, sleeve], rx: 0.097, ry: 0.098, mat: M.JERSEY, b0: u },
+      { p: [x, 0, sleeve], rx: 0.082, ry: 0.086, mat: cuffMat, b0: u },
+      { p: [x, 0.004, 1.27], rx: 0.082, ry: 0.088, mat: cuffMat, b0: u },
       { p: [x, 0, 1.215], rx: 0.058, ry: 0.063, mat: cuffMat, b0: u, b1: f, w: 0.25 },
       { p: [x, -0.004, 1.18], rx: 0.055, ry: 0.059, mat: cuffMat, b0: u, b1: f, w: 0.55 },
       { p: [x, 0, 1.14], rx: 0.058, ry: 0.059, mat: cuffMat, b0: u, b1: f, w: 0.9 },
-      { p: [x, 0, 1.07], rx: 0.056, ry: 0.055, mat: cuffMat, b0: f },
+      { p: [x, 0, 1.07], rx: 0.066, ry: 0.064, mat: cuffMat, b0: f },
       { p: [x, 0, 0.97], rx: 0.043, ry: 0.043, mat: cuffMat, b0: f },
       { p: [x, 0, 0.935], rx: 0.039, ry: 0.039, mat: M.GLOVE, b0: f },
       { p: [x, 0, 0.9], rx: 0.036, ry: 0.043, mat: M.GLOVE, b0: f, b1: h, w: 0.6 },
       { p: [x, 0.005, 0.85], rx: 0.034, ry: 0.056, mat: M.GLOVE, b0: h, e: 2.6 },
       { p: [x, 0.008, 0.79], rx: 0.03, ry: 0.055, mat: M.GLOVE, b0: h, e: 2.8 },
-      { p: [x, 0.01, 0.74], rx: 0.021, ry: 0.044, mat: M.GLOVE, b0: h, e: 2.8 },
+      { p: [x, 0.01, 0.78], rx: 0.023, ry: 0.05, mat: M.GLOVE, b0: h, e: 2.8 },
     ], { segs: 12, capA: false });
-    // A thumb. One small lump is the difference between a hand and a paddle.
+    // Four curled, padded fingers tucked under the palm.
+    for (let i = 0; i < 4; i++) {
+      const y = 0.048 - i * 0.026;
+      const tip = 0.729 + (i === 3 ? 0.014 : 0);
+      b.tube([[x, y, 0.798], [x - 0.003 * s, y, 0.759], [x - 0.024 * s, y, tip],
+        [x - 0.044 * s, y, tip + 0.012]], [0.016, 0.014, 0.013, 0.01], M.GLOVE, h, 6);
+    }
     b.tube([[x - 0.012 * s, 0.045, 0.865], [x - 0.02 * s, 0.075, 0.83], [x - 0.02 * s, 0.082, 0.795]], [0.018, 0.016, 0.009], M.GLOVE, h, 6);
   }
 }
@@ -298,11 +304,11 @@ function sleeves(b) {
   }
 }
 
-/** A football player. Parts: body, shell, mask_open / robot / cage / single, visor, hair, towel. */
+/** A football player. Parts: body, shell, hardware, mask_open / robot / cage / single, visor, hair, towel. */
 export function buildPlayer() {
   const b = new Builder();
   b.part('body', () => {
-    legs(b);
+    legs(b, { slim: 1.07 });
     arms(b);
     // Trunk: hips, belt, then the jersey widening into the pads.
     const P = B.pelvis;
@@ -324,7 +330,7 @@ export function buildPlayer() {
       { p: [0, 0.018, 1.78], rx: 0.076, ry: 0.084, mat: M.SKIN, b0: B.head },
     ], { segs: 22 });
     // The pads: one yoke across the shoulders, the widest thing about him.
-    const yoke = [[-0.405, 0.03, 0.025, 1.475], [-0.395, 0.085, 0.062, 1.485], [-0.36, 0.13, 0.093, 1.5], [-0.3, 0.158, 0.11, 1.52],
+    const yoke = [[-0.438, 0.04, 0.032, 1.472], [-0.423, 0.101, 0.083, 1.485], [-0.38, 0.15, 0.121, 1.505], [-0.31, 0.173, 0.127, 1.52],
       [-0.2, 0.172, 0.108, 1.54], [-0.1, 0.17, 0.092, 1.555]];
     const full = [...yoke, [0, 0.165, 0.078, 1.56], ...yoke.slice().reverse().map(([x, ...r]) => [-x, ...r])];
     b.loft(full.map(([x, ry, rz, z]) => ({
@@ -354,7 +360,18 @@ export function buildPlayer() {
     const y = Math.sqrt(Math.max(0, 1 - (x / 0.172) ** 2)) * 0.262 - 0.01;
     return [[x, y, z0], [x, y + 0.006, (z0 + z1) / 2], [x, y - 0.012, z1]];
   };
-  const R = 0.0095;
+  // Shared hardware follows the head through every pose and every cage option.
+  b.part('hardware', () => {
+    b.tube(arc(1.923, 0.86, 0.168, 0.2, 0.006), 0.012, M.MASK, B.head, 6);
+    b.ellipsoid([0, 0.141, 1.716], [0.066, 0.043, 0.036], M.TOWEL, B.head, { lat: 5, lon: 10 });
+    for (const side of [-1, 1]) {
+      const hinge = [side * 0.153, 0.09, 1.821];
+      b.ellipsoid(hinge, [0.012, 0.022, 0.022], M.MASK, B.head, { lat: 5, lon: 8 });
+      b.tube([hinge, [side * 0.146, 0.119, 1.866], [side * 0.124, 0.129, 1.92]], 0.009, M.MASK, B.head, 6);
+      b.tube([hinge, [side * 0.121, 0.126, 1.758], [side * 0.05, 0.151, 1.714]], 0.011, M.TOWEL, B.head, 6);
+    }
+  });
+  const R = 0.0105;
   b.part('mask_open', () => {
     b.tube(arc(1.8, 1.25), R, M.MASK, B.head);
     b.tube(arc(1.755, 1.2, 0.17, 0.262, 0.012), R, M.MASK, B.head);

@@ -1,3 +1,4 @@
+import { teamBadge } from './ui/badge.js';
 import { VIEW_W, VIEW_H, FIELD, HIT, BALL, RULES, PLAYAI, SIM, MOVE, FIRE, CELEB, SQUAD, SEASON, KICK, SPRITE, COMMENTARY, CATCHUP, LATE, MOVES, BOOT, FUMBLE, WEATHER, DAILY, GAUNTLET, STADIUM } from './tuning.js';
 import { clamp } from './core/mathx.js';
 import { stream } from './core/rng.js';
@@ -90,7 +91,7 @@ import { TROPHIES, trophyCount } from './arcade/trophies.js';
 import { createArcadeUI, updateArcade, drawArcade, drawVerdict } from './ui/arcade.js';
 import { createLockIn, dropLockIn, stepLockIn, drawLockIn } from './ui/lockin.js';
 import { createSelectState, updateTeamSelect, drawTeamSelect } from './ui/teamselect.js';
-import { createTitleState, updateTitle, drawTitle } from './ui/title.js';
+import { createTitleState, updateTitle, drawTitle, drawModes } from './ui/title.js';
 import { createSeasonUI, updateSeasonUI, drawSeasonUI } from './ui/season.js';
 import { careerToFile, careerFromFile } from './ui/careerfile.js';
 import { createSettingsUI, updateSettingsUI, drawSettingsUI } from './ui/settings.js';
@@ -640,6 +641,11 @@ function updatePauseMenu(dt) {
 function drawPauseMenu(ctx) {
   ctx.fillStyle = 'rgba(4,7,13,0.82)';
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  for (const i of [0, 1]) {
+    const x = i ? 1055 : 225;
+    teamBadge(ctx, state.matchup[i], x, 312, 97);
+    boldText(ctx, String(state.game.score[i]), x, 515, 52, '#fff', 'center');
+  }
   boldText(ctx, 'PAUSED', VIEW_W / 2, 190, 52, '#f5c518', 'center');
 
   const zones = [];
@@ -649,7 +655,7 @@ function drawPauseMenu(ctx) {
   PAUSE_ITEMS.forEach((it, i) => {
     const y = 250 + i * (h + 16);
     const on = i === state.pauseIndex;
-    ctx.fillStyle = on ? 'rgba(48,70,104,0.96)' : 'rgba(12,17,26,0.92)';
+    ctx.fillStyle = on ? '#1d58b1' : '#102442';
     roundRect(ctx, x, y, w, h, 9);
     ctx.fill();
     ctx.strokeStyle = on ? '#ffd23f' : 'rgba(140,170,215,0.3)';
@@ -728,8 +734,16 @@ function updateModeScreen(dt) {
 
   const down = edge('md', p.moveY < -0.5 || p2.moveY < -0.5 || keyPressed('ArrowDown') || keyPressed('KeyS'));
   const up = edge('mu', p.moveY > 0.5 || p2.moveY > 0.5 || keyPressed('ArrowUp') || keyPressed('KeyW'));
-  if (down) m.index = (m.index + 1) % items.length;
-  if (up) m.index = (m.index - 1 + items.length) % items.length;
+  const right = edge('mr', p.moveX > 0.5 || p2.moveX > 0.5 || keyPressed('ArrowRight') || keyPressed('KeyD'));
+  const left = edge('ml', p.moveX < -0.5 || p2.moveX < -0.5 || keyPressed('ArrowLeft') || keyPressed('KeyA'));
+  const cols = items.length === 4 ? 2 : 3;
+  if (left || right || (items.length === 3 && (down || up))) {
+    m.index = (m.index + (left || up ? -1 : 1) + items.length) % items.length;
+  } else if (down || up) {
+    const rows = Math.ceil(items.length / cols);
+    const row = (Math.floor(m.index / cols) + (down ? 1 : -1) + rows) % rows;
+    m.index = Math.min(items.length - 1, row * cols + m.index % cols);
+  }
 
   const tap = consumeTap();
   if (tap && typeof tap.id === 'string' && tap.id.startsWith('mode') && items[Number(tap.id.slice(4))]) {
@@ -4757,7 +4771,6 @@ function render(alpha) {
   ctx.setTransform(pixelScale, 0, 0, pixelScale, 0, 0);
   sizeScene(canvas.width, canvas.height);
   if (state.screen === 'title') {
-    // The backdrop is the game's own field renderer — the title screen owns no art of its own.
     drawTitle(ctx, state.title, state, drawBackdrop);
     drawTouchControls(ctx);
     window.DBG?.drawOverlay(ctx);
@@ -4866,13 +4879,8 @@ function render(alpha) {
     state.eligibles.forEach((r, i) => {
       if (!r) return;
       const open = isOpen(r);
-      drawReceiverIcon(ctx, state.cam, r, labels[i], thrower.chargeSlot === i ? thrower.charge : 0, open);
-      // Badges are clickable too — click for a bullet, click-and-hold for a lob.
-      const p = state.cam.project(r.dx, r.dy, r.dz + 2.9);
-      if (p.visible) {
-        const rad = clamp(0.55 * p.s, 11, 26) + 8;
-        zones.push({ id: `recv${i}`, x: p.sx - rad, y: p.sy - rad, w: rad * 2, h: rad * 2 });
-      }
+      const zone = drawReceiverIcon(ctx, state.cam, r, labels[i], thrower.chargeSlot === i ? thrower.charge : 0, open);
+      if (zone) zones.push({ id: 'recv' + i, ...zone });
     });
     // Registered AFTER drawHud below — the HUD clears tap zones when no cards are up, which
     // would otherwise wipe these the moment they were set.
@@ -4934,7 +4942,7 @@ function drawWorld2d() {
     // Flames go UNDER the body so a burning player is still a player you can aim.
     drawFire(ctx, state.cam, e, 'under');
     // HOLDING means the ball is in his arms — not on the spot at his feet, not still in the air.
-    drawPlayer(ctx, state.cam, e, tiedTo === e && bv.mode === 'normal');
+    drawPlayer(ctx, state.cam, e, tiedTo === e && bv.mode === 'normal', state.matchup[e.team]);
     drawFire(ctx, state.cam, e, 'over');
     if (tiedTo === e) drawBall(ctx, state.cam, ball);
   }
@@ -5102,47 +5110,8 @@ window.GAME = {
   },
 };
 
-/**
- * The mode menu. Deliberately three big buttons and nothing else — this is the screen between a
- * player and a game, so it has to be crossable in under a second.
- */
 function drawModeScreen(ctx) {
-  drawTitleBackdrop(ctx);
-
-  boldText(ctx, 'GRIDIRON BLITZ', VIEW_W / 2, 112, 46, '#f5c518', 'center');
-  const items = modeItems();
-  const zones = [];
-  const w = 620;
-  const x = (VIEW_W - w) / 2;
-  // It has to fit however many there are: with a career going there are six, and SETTINGS was off the
-  // bottom of the screen.
-  const y0 = 164;
-  const step = Math.min(94, (VIEW_H - 66 - y0) / items.length);
-  const h = step - 14;
-
-  items.forEach((it, i) => {
-    const y = y0 + i * step;
-    const on = i === state.mode.index;
-    ctx.fillStyle = on ? 'rgba(48,70,104,0.96)' : 'rgba(12,17,26,0.92)';
-    roundRect(ctx, x, y, w, h, 10);
-    ctx.fill();
-    ctx.strokeStyle = on ? '#ffd23f' : 'rgba(140,170,215,0.3)';
-    ctx.lineWidth = on ? 4 : 2;
-    roundRect(ctx, x, y, w, h, 10);
-    ctx.stroke();
-    boldText(ctx, it.label, x + 28, y + h / 2 - 2, 24, on ? '#ffd23f' : '#dfe6f0');
-    ctx.font = '600 14px system-ui, sans-serif';
-    ctx.fillStyle = 'rgba(180,196,220,0.7)';
-    ctx.textAlign = 'left';
-    ctx.fillText(it.blurb, x + 28, y + h / 2 + 21);
-    zones.push({ id: `mode${i}`, x, y, w, h });
-  });
-
-  ctx.font = '600 14px system-ui, sans-serif';
-  ctx.fillStyle = 'rgba(190,204,224,0.65)';
-  ctx.textAlign = 'center';
-  ctx.fillText(legend('UP / DOWN to choose   -   ENTER to start   -   BACKSPACE goes back   -   F full screen'), VIEW_W / 2, VIEW_H - 40);
-  registerTapZones(zones);
+  drawModes(ctx, state, modeItems());
 }
 
 /** The title screen's stadium shot, reused so the menus are not a black void. */
@@ -5189,7 +5158,7 @@ function drawSavesScreen(ctx) {
     const on = i === sv.index;
     const doomed = sv.confirmDelete === meta.slot;
 
-    ctx.fillStyle = on ? 'rgba(48,70,104,0.96)' : 'rgba(12,17,26,0.92)';
+    ctx.fillStyle = on ? '#1d58b1' : '#102442';
     roundRect(ctx, x, y, w, h, 9);
     ctx.fill();
     ctx.strokeStyle = doomed ? '#ff6b4a' : on ? '#ffd23f' : 'rgba(140,170,215,0.3)';

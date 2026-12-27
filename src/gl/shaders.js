@@ -84,6 +84,30 @@ void main() {
   gl_Position = uVP * vec4(P, 1.0);
 }`;
 
+// Ink silhouette follows the same bone blend. Push the expanded shell behind the surface.
+export const INK_VS = `${HEAD}${BONES}
+uniform mat4 uVP;
+out vec4 rest;
+void main() {
+  rest = vec4(aPos, aMat);
+  vec3 P, n;
+  skin(int(aSlot + 0.5), P, n);
+  vec4 p = uVP * vec4(P, 1.0);
+  vec2 dn = (uVP * vec4(n, 0.0)).xy;
+  dn.x *= 1.77778;
+  p.xy += dn / max(0.48, length(dn)) * vec2(0.0023,0.0041) * min(21.0,p.w);
+  p.z += 0.0012 * p.w;
+  gl_Position = p;
+}`;
+export const INK_FS = `${HEAD}
+in vec4 rest;
+out vec4 o;
+void main() {
+  if (abs(rest.w - 2.0) < 0.5 && (rest.z < 1.69 ||
+      (rest.y > 0.05 && abs(rest.x) < 0.132 && rest.z < 1.92))) discard;
+  o = vec4(0.018, 0.027, 0.061, 1.0);
+}`;
+
 export const PERSON_SHADOW_VS = `${HEAD}${BONES}
 uniform mat4 uVP;
 void main() { vec3 P, n; skin(int(aSlot + 0.5), P, n); gl_Position = uVP * vec4(P, 1.0); }`;
@@ -138,6 +162,21 @@ void main() {
     float f = noise(vec2(R.x * 9.0 + float(vSlot) * 3.1, R.z * 16.0)) - 0.5;
     N = normalize(N + vec3(f * 0.5, 0.0, f * 0.35) * (R.z < 1.34 ? 0.75 : 0.25));
     if (outfit < 0.5) {
+      // Fade the mesh weave before the holes project to less than a pixel.
+      float weave = 1.0 - smoothstep(0.002, 0.009, length(rx) + length(ry));
+      vec2 knit = R.xz * vec2(87.0, 112.0);
+      knit.x += 0.5 * mod(floor(knit.y), 2.0);
+      col *= 1.0 - 0.21 * weave * (1.0 - smoothstep(0.12, 0.3, length(fract(knit) - 0.5)));
+      // Contrast yoke, woven piping and inset panels wrap with the pads.
+      float seam = ax - 0.188 - 0.17 * (R.z - 1.24);
+      float sidePanel = aa(seam) * (1.0 - aa(R.z - 1.425));
+      col *= 1.0 - 0.27 * sidePanel;
+      col = mix(col, pal(19).rgb, aa(0.007 - abs(seam)) * (1.0 - aa(R.z - 1.43)));
+      float piping = R.z - 1.485 - (ax - 0.2) * 0.32;
+      col = mix(col, pal(19).rgb, aa(0.011 - abs(piping)) * aa(ax - 0.17));
+      float collar = R.z - 1.541 - ax * 0.55;
+      col = mix(col, pal(21).rgb, aa(collar) * (1.0 - aa(ax - 0.17)));
+      col = mix(col, pal(19).rgb, aa(0.008 - abs(collar)) * (1.0 - aa(ax - 0.17)));
       if (ax > 0.24 && R.z < 1.42) {
         vec3 band = pal(19).rgb;
         col = mix(col, band, aa(0.017 - abs(R.z - 1.366)));
@@ -146,9 +185,9 @@ void main() {
       if (num >= 0.0) {
         float s = R.y > 0.0 ? 1.0 : -1.0;
         float two = step(9.5, num);
-        float h = R.y > 0.0 ? 0.215 : 0.27;
-        float w = (two > 0.5 ? 0.30 : 0.155) * (R.y > 0.0 ? 0.82 : 1.0);
-        float z0 = R.y > 0.0 ? 1.225 : 1.185;
+        float h = R.y > 0.0 ? 0.254 : 0.315;
+        float w = (two > 0.5 ? 0.335 : 0.185) * (R.y > 0.0 ? 0.82 : 1.0);
+        float z0 = R.y > 0.0 ? 1.207 : 1.163;
         vec2 uv = vec2(s < 0.0 ? R.x / w + 0.5 : -R.x / w + 0.5, (R.z - z0) / h);
         vec2 sc = vec2((s < 0.0 ? 1.0 : -1.0) / w, 1.0 / h);
         vec2 d = digits(uv, num, rx * sc, ry * sc);
@@ -191,6 +230,7 @@ void main() {
       float off = abs(R.x) > 0.125 || R.z > 0.96 ? 1.0 : 0.0;
       float st = aa(0.024 - abs(R.y - 0.004)) * off * aa(R.z - 0.52);
       col = mix(col, pal(17).rgb, st);
+      col = mix(col, pal(20).rgb, off * aa(R.z - 0.54) * aa(0.005 - abs(abs(R.y - 0.004) - 0.035)));
       // Knee and thigh pads under the cloth.
       N = normalize(N + vec3(0.0, 0.0, 0.35) * smoothstep(0.03, 0.0, abs(length(vec2((abs(R.x) - 0.125) * 1.4, R.z - 0.8)) - 0.085)) * step(0.0, R.y));
       spec = 0.09; rough = 22.0;
@@ -206,15 +246,23 @@ void main() {
       col = mix(col, vec3(0.02), R.y > 0.05 ? aa(0.008 - open) : 0.0);
       float z = R.z;
       col = mix(col, pal(16).rgb, aa(0.026 - abs(R.x)) * step(1.8, z));
+      col = mix(col, pal(26).rgb, aa(0.004 - abs(abs(R.x) - 0.036)) * step(1.8, z));
+      // Rear bumper and recessed crown vents.
+      if (R.y < -0.05) {
+        float bumper = max(abs(R.x) - 0.092, abs(z - 1.731) - 0.017);
+        col = mix(col, pal(26).rgb, aa(-bumper));
+        col = mix(col, pal(2).rgb, aa(-bumper - 0.006));
+      }
+      vec2 vent = vec2(abs(R.x) - 0.067, abs(R.y - 0.017) - 0.059);
+      col = mix(col, vec3(0.035), aa(0.009 - length(vent * vec2(1.0, 0.39))) * step(1.955, z));
       float sd = R.x > 0.0 ? 1.0 : -1.0;
       vec2 q = vec2((R.y * sd + 0.012 * sd) / 0.2 + 0.5, (z - 1.868) / 0.2 + 0.5);
       if (abs(R.x) > 0.07 && q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0) {
         float id = info.y;
         vec2 cell = vec2(mod(id, 8.0), floor(id / 8.0));
         vec2 t = (cell + vec2(q.x, 1.0 - q.y)) / vec2(8.0, ${MARK_ROWS.toFixed(1)});
-        vec2 mk = textureGrad(uMarks, t, hx * vec2(sd, -0.5) / 1.6, hy * vec2(sd, -0.5) / 1.6).rg;
-        col = mix(col, pal(16).rgb, mk.r);
-        col = mix(col, pal(26).rgb, mk.g);
+        vec4 mk = textureGrad(uMarks, t, hx * vec2(sd, -0.5) / 1.6, hy * vec2(sd, -0.5) / 1.6);
+        col = col * (1.0 - mk.a) + mk.rgb;
       }
       // Ear hole.
       col = mix(vec3(0.015), col, abs(R.x) > 0.12 ? aa(length(vec2(R.y + 0.005, z - 1.775)) - 0.017) : 1.0);
@@ -228,8 +276,11 @@ void main() {
         // Eyes and eye black, in the shadow of the shell.
         vec2 e = vec2(abs(R.x) - 0.042, R.z - 1.862);
         if (R.y > 0.05) {
-          col = mix(vec3(0.9), col, aa(length(e * vec2(0.62, 1.15)) - 0.0125));
+          float brow = e.y - e.x * 0.23;
+          col = mix(vec3(0.86), col, aa(length(e * vec2(0.57, 1.25)) - 0.0125));
           col = mix(vec3(0.05), col, aa(length(e) - 0.0085));
+          col = mix(skin * 0.43, col, aa(0.006 - brow));
+          col = mix(vec3(0.045), col, aa(max(abs(e.x) - 0.026, abs(brow - 0.012) - 0.005)));
           col = mix(vec3(0.03), col, aa(max(abs(e.x) - 0.026, abs(e.y + 0.026) - 0.007)));
           col = mix(skin * 0.45, col, aa(max(abs(R.x) - 0.03, abs(R.z - 1.768) - 0.004)));
         }
@@ -265,7 +316,11 @@ void main() {
       col = pal(24).rgb;           // the shirt collar
     }
   } else if (m == 9) {
-    if (outfit > 0.5 && outfit < 1.5) { spec = 0.03; }
+    if (outfit < 0.5) {
+      col = mix(col, pal(21).rgb, aa(0.037 - abs(R.z - 1.16)));
+      col = mix(col, pal(19).rgb, aa(0.009 - abs(R.z - 1.146)));
+      col = mix(col, pal(12).rgb, aa(0.026 - abs(R.z - 0.987)));
+    }
     wrap = 0.3; spec = 0.1; rough = 14.0;
   } else if (m == 4) {
     col = mix(col, pal(18).rgb, aa(0.018 - abs(R.z - 0.425)) + aa(0.007 - abs(R.z - 0.385)));
@@ -275,7 +330,12 @@ void main() {
     spec = 0.35; rough = 40.0;
   } else if (m == 6) {
     spec = 0.2; rough = 26.0;
-    if (outfit < 0.5) col = mix(col, col * 0.55, step(0.0, R.y) * 0.6 * step(R.z, 0.9));
+    if (outfit < 0.5) {
+      col = mix(col, col * 0.55, step(0.0, R.y) * 0.6 * step(R.z, 0.9));
+      col = mix(col, pal(19).rgb, aa(0.013 - abs(R.z - 0.908)));
+      float slash = abs(R.z - 0.852 - R.y * 0.44);
+      col = mix(col, pal(16).rgb, aa(0.008 - slash) * aa(abs(R.x) - 0.326));
+    }
   } else if (m == 7) {
     spec = 0.7; rough = 60.0; gloss = 0.3;
   } else if (m == 8) {
@@ -283,7 +343,9 @@ void main() {
     if (R.y > 0.05 && abs(R.x) < 0.028) { col = vec3(0.75); spec = 0.8; gloss = 0.4; }
     col += b;
   } else if (m == 10) {
-    col = vec3(0.02, 0.025, 0.05); spec = 1.0; rough = 160.0; gloss = 1.6;
+    float skyLine = smoothstep(-0.15, 0.28, reflect(-V, N).z);
+    col = mix(vec3(0.015,0.026,0.067), vec3(0.10,0.53,0.87), skyLine);
+    spec = 1.0; rough = 135.0; gloss = 1.85;
   } else if (m == 11) {
     float s = noise(vec2(atan(R.x, R.y) * 26.0, R.z * 9.0));
     col *= 0.7 + 0.6 * s; spec = 0.22; rough = 20.0;
@@ -337,10 +399,27 @@ void main() {
     vec3 r = reflect(-V, N);
     float band = smoothstep(0.24, 0.34, r.z) * smoothstep(0.62, 0.42, r.z);
     float bulbs = smoothstep(0.55, 0.95, sin(atan(r.x, r.y) * 14.0)) * band;
+    // A second bank of rectangular floodlights, filtered out at game-camera distance.
+    if (m == 2 || m == 10) {
+      float az = atan(r.x, r.y) * 1.91;
+      float banks = 1.0 - smoothstep(0.24, 0.33, abs(fract(az) - 0.5));
+      float horizon = smoothstep(0.04, 0.26, r.z) * (1.0 - smoothstep(0.32, 0.53, r.z));
+      float bars = smoothstep(0.0, 0.5, cos(az * 63.0)) * smoothstep(0.0, 0.4, sin(r.z * 92.0));
+      float closeUp = 1.0 - smoothstep(0.003, 0.015, length(rx) + length(ry));
+      c += vec3(0.7, 0.87, 1.0) * banks * horizon * (0.12 + closeUp * bars * 1.4);
+      if (m == 10) c += mix(vec3(0.01, 0.025, 0.065), vec3(0.13, 0.36, 0.62), horizon);
+    }
     vec3 env = mix(uGround * 0.6, uSky * 1.1, smoothstep(-0.1, 0.6, r.z)) + uSunCol * bulbs * 0.6;
     c += env * gloss * (0.05 + 0.55 * fr);
   }
   c += uFillCol * fr * 0.34 * smoothstep(0.1, 1.2, vPos.z);
+  if (outfit < 0.5) {
+    // Lift the silhouette in shadow and retain saturated team colours in sunlight.
+    float lightBand = smoothstep(0.20,0.34,key + fill * 0.34);
+    c *= mix(vec3(0.56,0.60,0.74),vec3(1.13,1.09,1.03),lightBand);
+    c += vec3(0.19, 0.32, 0.51) * fr * smoothstep(0.3, 1.6, vPos.z);
+    c = max(vec3(0.0), mix(vec3(dot(c, vec3(0.21, 0.72, 0.07))), c, 1.17));
+  }
   // On fire: he glows from the edges in, and flickers.
   if (info.w > 0.0) {
     float fk = 0.7 + 0.3 * sin(uTime * 23.0 + vPos.z * 7.0) * noise(vPos.xz * 3.0 + uTime * 5.0);
@@ -374,13 +453,17 @@ void main() {
 
   // --- grass -------------------------------------------------------------------------------
   float st = smoothstep(-0.06, 0.06, sin((p.y + 10.0) * 3.14159265 / 5.0) * 0.5);
-  vec3 g = mix(vec3(0.15, 0.25, 0.105), vec3(0.205, 0.315, 0.135), st);
+  vec3 g = mix(vec3(0.047, 0.262, 0.172), vec3(0.112, 0.372, 0.208), st);
   // Mown toward you it is pale, away from you dark: the stripe is the nap, so it leans on the light.
   float big = noise(p * 0.16) * 0.6 + noise(p * 0.55 + 9.0) * 0.4;
-  g *= 0.86 + big * 0.28;
+  float crossCut = smoothstep(-0.1, 0.1, sin((p.x - 26.665) * 0.589));
+  g *= (0.84 + big * 0.32) * mix(0.91, 1.07, crossCut);
   float n1 = noise(p * vec2(9.0, 6.0)), n2 = noise(p * vec2(34.0, 21.0)), n3 = noise(p * vec2(90.0, 52.0));
   float a1 = clamp(1.0 - px * 5.0, 0.0, 1.0), a2 = clamp(1.0 - px * 15.0, 0.0, 1.0), a3 = clamp(1.0 - px * 40.0, 0.0, 1.0);
   float tex = (n1 - 0.5) * 0.24 * a1 + (n2 - 0.5) * 0.36 * a2 + (n3 - 0.5) * 0.42 * a3;
+  // Directional blades break up the mowing stripes within a few yards of the camera.
+  float fibre = noise(vec2(p.x * 69.0 + p.y * 15.0, p.y * 17.0));
+  tex += (fibre - 0.5) * 0.52 * a2;
   g *= 1.0 + tex;
   // Chewed up between the hashes, where the game is played.
   float wear = smoothstep(0.52, 0.86, noise(p * 0.4 + 4.0) * 0.6 + noise(p * 1.7) * 0.4) * smoothstep(17.0, 5.0, abs(p.x - 26.66)) * (on ? 1.0 : 0.0);
@@ -440,7 +523,7 @@ void main() {
     g = mix(g, tc * grain, t.a * 0.93 * (0.94 + tex * 0.2) * (1.0 - snow * 0.62) * (1.0 - soup * 0.58));
     if (p.y > -0.3 && p.y < 100.3) {
       float five = abs(fract(p.y / 5.0 + 0.5) - 0.5) * 5.0;
-      chalk = max(chalk, lineAt(five, 0.075, fw.y));
+      chalk = max(chalk, lineAt(five, 0.075, fw.y) * (1.0 - t.a * 0.88));
       // The one-yard ticks: at the hashes, and inside each sideline.
       float one = abs(fract(p.y + 0.5) - 0.5);
       float tick = lineAt(one, 0.05, fw.y);
@@ -493,7 +576,7 @@ void main() {
 
   // --- the broadcast lines, laid under everybody ---------------------------------------------
   if (on) {
-    if (uLines.x > -50.0) { float l = lineAt(p.y - uLines.x, 0.13, fw.y); c = mix(c, vec3(0.03, 0.14, 0.75), l * 0.8 * uLines.z); }
+    if (uLines.x > -50.0) { float l = lineAt(p.y - uLines.x, 0.13, fw.y); c = mix(c, vec3(0.008, 0.25, 1.35), l * 0.8 * uLines.z); }
     if (uLines.y > -50.0) { float l = lineAt(p.y - uLines.y, 0.17, fw.y); float gl = exp(-abs(p.y - uLines.y) * 2.4) * 0.12;
       c = mix(c, vec3(1.0, 0.68, 0.02) * (0.88 + 0.12 * sin(uTime * 4.0)), clamp(l * 0.92 + gl, 0.0, 1.0) * uLines.w); }
   }
@@ -616,7 +699,7 @@ void main() {
   if (aPos.z > 0.5 && aPos.z < 1.5) q += spark * vec3(5.0);
   float d = length(P - uEye);
   q = mix(q, uFog.rgb, 1.0 - exp(-d * uFog.a * 1.25));
-  vCol = q;
+  vCol = q * vec3(0.58, 0.62, 0.74) + vec3(0.004, 0.009, 0.024);
   gl_Position = uVP * vec4(P, 1.0);
 }`;
 
@@ -816,7 +899,14 @@ void main() {
   else if (k == 5) { float w = mix(0.95, 0.16, vUv.y * 0.5 + 0.5); a = pow(max(0.0, 1.0 - abs(vUv.x) / w), 1.6) * smoothstep(-1.0, 0.1, vUv.y) * smoothstep(1.0, 0.92, vUv.y); a *= 0.62 + 0.76 * noise(vec2(vUv.x * 5.0 + uTime * 0.2, vUv.y * 9.0 + uTime * 1.6)); } // a floodlight's beam, in wet air
   else if (k == 10) a = smoothstep(1.0, 0.15, r);                                // shadow blob
   else if (k == 11) a = smoothstep(0.7, 0.86, r) * smoothstep(1.0, 0.9, r);      // ring
-  else if (k == 12) { float an = atan(vUv.y, vUv.x); a = smoothstep(0.74, 0.8, r) * smoothstep(0.96, 0.9, r) * step(0.35, fract(an * 0.9549 + uTime * 0.35)); a += 0.22 * smoothstep(0.96, 0.0, r); } // your man
+  else if (k == 12) {
+    // A continuous inner edge stays readable when feet cover the rotating segments.
+    float an = atan(vUv.y, vUv.x);
+    float arcs = step(0.28, fract(an * 0.9549 + uTime * 0.35));
+    a = smoothstep(0.74, 0.81, r) * (1.0 - smoothstep(0.91, 0.99, r)) * arcs;
+    a += 0.62 * (1.0 - smoothstep(0.012, 0.047, abs(r - 0.69)));
+    a += 0.16 * (1.0 - smoothstep(0.0, 0.96, r));
+  }
   else if (k == 13) a = pow(max(0.0, 1.0 - r), 1.5);                              // light on the turf
   a *= vCol.a;
   o = vec4(vCol.rgb * a, a * (1.0 - vK.y));
@@ -915,10 +1005,10 @@ in vec3 vPos; in vec3 vNrm; in vec3 vCol; out vec4 o; uniform float uAlpha; unif
 void main() {
   vec3 R = vCol; vec3 N = normalize(vNrm); vec3 V = normalize(uEye - vPos);
   float w = fwidth(R.y) + 1e-4;
-  vec3 c = vec3(0.42, 0.2, 0.09);
+  vec3 c = vec3(0.59, 0.245, 0.102);
   float peb = fract(sin(dot(floor(R * 70.0), vec3(12.9, 78.2, 37.7))) * 43758.5);
   c *= 0.9 + 0.2 * peb;
-  c = mix(c, vec3(0.93), smoothstep(w, -w, abs(abs(R.y) - 0.3) - 0.022));
+  c = mix(c, vec3(0.93), smoothstep(w, -w, abs(abs(R.y) - 0.3) - 0.032));
   if (R.z > 0.0) {
     float spine = max(abs(R.x) - 0.014, abs(R.y) - 0.17);
     float bars = max(abs(R.x) - 0.05, abs(fract(R.y / 0.05) - 0.5) * 0.05 - 0.011) ;

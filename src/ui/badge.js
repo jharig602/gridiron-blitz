@@ -1,5 +1,6 @@
+import { emblem } from './art.js';
 import { TEAMS } from '../data/teams.js';
-import { drawMark, lum } from '../gl/paint.js';
+import { drawMark, lum, markCell } from '../gl/paint.js';
 
 /** A team's name on a dark panel: its own colour if that can be read there, then its second, then white. */
 export const onDark = (t) => [t.color, t.accent].find((c) => lum(c) > 0.34) || '#ffffff';
@@ -7,7 +8,7 @@ export const onDark = (t) => [t.color, t.accent].find((c) => lum(c) > 0.34) || '
 /** A team's mark in a dark disc with its colour round the edge. `r` is the mark's half-size. */
 export function teamBadge(ctx, idx, x, y, r) {
   const t = TEAMS[idx];
-  if (!t) return;
+  if (!t || emblem(ctx, markCell(idx), x, y, r * 1.48)) return;
   ctx.fillStyle = 'rgba(5,8,14,0.85)';
   ctx.beginPath();
   ctx.arc(x, y, r * 1.36, 0, Math.PI * 2);

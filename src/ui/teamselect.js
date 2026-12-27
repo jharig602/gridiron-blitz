@@ -1,12 +1,13 @@
+import { emblem } from './art.js';
 import { onPad, labelFor } from '../core/input.js';
 import { VIEW_W, VIEW_H } from '../tuning.js';
-import { clamp } from '../core/mathx.js';
-import { boldText, roundRect, setFont } from '../core/draw.js';
+import { boldText, roundRect } from '../core/draw.js';
 import { registerTapZones, consumeTap, isTouchEnabled } from '../core/touch.js';
 import { TEAMS, CONFERENCES, DIVISIONS, fullName, divisionName } from '../data/teams.js';
 import { isAdult, setAdult, adultLabel } from '../commentary/generator.js';
 import { rosterFor } from '../data/roster.js';
-import { teamBadge, onDark } from './badge.js';
+import { teamBadge } from './badge.js';
+import { drawMark } from '../gl/paint.js';
 
 /**
  * Team select. A grid of all 40 by division, one side at a time, plus RANDOM and BLITZ IT.
@@ -127,30 +128,62 @@ function advance(sel) {
   return { type: 'start' };
 }
 
+// Small profile helmet with the same logo as the field, visor and open cage.
+function helmet(ctx, i, x, y, facing) {
+  const t = TEAMS[i];
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(facing, 1);
+  const shell = new Path2D('M-41 32 Q-64 -9 -36 -36 Q-17 -54 15 -45 Q49 -37 50 -4 L23 2 L16 24 L-2 39 Z');
+  const paint = ctx.createLinearGradient(-10, -48, 0, 34);
+  paint.addColorStop(0, '#f1f6ff');
+  paint.addColorStop(0.12, t.color);
+  paint.addColorStop(0.57, t.endzone);
+  paint.addColorStop(1, t.dark);
+  ctx.fillStyle = paint;
+  ctx.strokeStyle = '#eff7ff';
+  ctx.lineWidth = 3;
+  ctx.fill(shell);
+  ctx.stroke(shell);
+  ctx.fillStyle = t.accent;
+  ctx.fill(new Path2D('M-7 -46 Q24 -46 40 -5 L48 -6 Q35 -46 -7 -46'));
+  ctx.strokeStyle = '#bdcfe0';
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 4;
+  ctx.stroke(new Path2D('M13 17 L57 16 L63 35 L38 39 L12 17 M27 17 L38 39 M46 17 L51 37 M49 16 L46 0'));
+  ctx.scale(facing, 1);
+  drawMark(ctx, i, -12 * facing, -4, 26, t.accent, t.color);
+  ctx.restore();
+}
+
 export function drawTeamSelect(ctx, sel, time, career = false, run = false) {
-  ctx.fillStyle = '#080b12';
+  const cur = TEAMS[sel.cursor];
+  const wash = ctx.createLinearGradient(0, 0, 0, VIEW_H);
+  wash.addColorStop(0, cur.endzone);
+  wash.addColorStop(0.27, '#0f203b');
+  wash.addColorStop(0.77, '#08152c');
+  wash.addColorStop(1, '#040b17');
+  ctx.fillStyle = wash;
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-
-  boldText(ctx, 'GRIDIRON BLITZ', VIEW_W / 2, 62, 50, '#f5c518', 'center');
-  boldText(
-    ctx,
-    career
-      ? 'PICK YOUR FRANCHISE'
-      : run ? 'WHO IS RUNNING THE GAUNTLET?'
-      : sel.side === 0
-      ? (sel.mode === 'versus' ? 'PLAYER 1  -  PICK YOUR TEAM' : sel.mode === 'coop' ? 'PICK YOUR TEAM' : 'PICK YOUR TEAM')
-      : (sel.mode === 'versus' ? 'PLAYER 2  -  PICK YOUR TEAM' : 'PICK YOUR OPPONENT'),
-    VIEW_W / 2,
-    100,
-    25,
-    '#dfe6f0',
-    'center'
-  );
-
-  // Who's already locked in.
-  if (sel.side === 1) {
-    const t = TEAMS[sel.picks[0]];
-    boldText(ctx, `${sel.mode === 'versus' ? 'P1' : 'YOU'}: ${fullName(t).toUpperCase()}`, VIEW_W / 2, 126, 17, onDark(t), 'center');
+  ctx.save();
+  ctx.transform(1, 0, -0.36, 1, 0, 0);
+  ctx.fillStyle = '#05112642';
+  for (let x = 0; x < 1400; x += 58) ctx.fillRect(x, 0, 24, 140);
+  ctx.restore();
+  const picking = career ? 'PICK YOUR FRANCHISE' : run ? 'WHO IS RUNNING THE GAUNTLET?'
+    : (sel.mode === 'versus' ? 'PLAYER ' + (sel.side + 1) + '  /  ' : '') + (sel.side ? 'PICK YOUR OPPONENT' : 'PICK YOUR TEAM');
+  const locked = sel.side ? sel.picks[0] : sel.cursor;
+  helmet(ctx, locked, 265, 75, 1);
+  teamBadge(ctx, sel.cursor, 1015, 75, 45);
+  boldText(ctx, picking, 640, 41, 22, '#ffcf28', 'center');
+  ctx.save();
+  ctx.font = 'italic 900 44px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(fullName(cur).toUpperCase(), 640, 92, 595);
+  ctx.restore();
+  if (sel.side) {
+    boldText(ctx, (sel.mode === 'versus' ? 'P1' : 'YOU') + '  /  ' + fullName(TEAMS[locked]).toUpperCase(), 640, 124, 17, '#d6eaff', 'center');
   }
 
   const zones = [];
@@ -165,26 +198,35 @@ export function drawTeamSelect(ctx, sel, time, career = false, run = false) {
     const taken = sel.side === 1 && i === sel.picks[0];
 
     ctx.globalAlpha = taken ? 0.32 : 1;
+    ctx.save();
+    roundRect(ctx, r.x, r.y, r.w, r.h, 4);
+    ctx.fillStyle = t.endzone;
+    ctx.fill();
+    ctx.clip();
     ctx.fillStyle = t.color;
-    roundRect(ctx, r.x, r.y, r.w, r.h, 7);
+    ctx.beginPath();
+    ctx.moveTo(r.x, r.y);
+    ctx.lineTo(r.x + 76, r.y);
+    ctx.lineTo(r.x + 47, r.y + 55);
+    ctx.lineTo(r.x, r.y + 55);
     ctx.fill();
-
-    // Dark band so the abbreviation reads on light jerseys.
-    ctx.fillStyle = 'rgba(0,0,0,0.42)';
-    roundRect(ctx, r.x, r.y + r.h - 26, r.w, 26, 7);
-    ctx.fill();
-
-    ctx.strokeStyle = selected ? '#ffd23f' : 'rgba(0,0,0,0.55)';
-    ctx.lineWidth = selected ? 4 : 2;
-    roundRect(ctx, r.x, r.y, r.w, r.h, 7);
-    ctx.stroke();
-
-    teamBadge(ctx, i, r.x + 27, r.y + 28, 15);
-    boldText(ctx, t.abbr, r.x + 77, r.y + 35, 20, t.accent, 'center');
-    ctx.font = '600 12px system-ui, sans-serif';
-    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    const shade = ctx.createLinearGradient(0, r.y, 0, r.y + 61);
+    shade.addColorStop(0, '#020b2250');
+    shade.addColorStop(1, '#01071ac9');
+    ctx.fillStyle = shade;
+    ctx.fillRect(r.x, r.y, r.w, 61);
+    ctx.fillStyle = selected ? '#ffd133' : '#030a18fa';
+    ctx.fillRect(r.x, r.y + 60, r.w, 20);
+    teamBadge(ctx, i, r.x + r.w / 2, r.y + 30, 21.5);
+    ctx.font = '800 13px system-ui, sans-serif';
+    ctx.fillStyle = selected ? '#061125' : '#deebff';
     ctx.textAlign = 'center';
-    ctx.fillText(t.name.toUpperCase(), r.x + r.w / 2, r.y + r.h - 8);
+    ctx.fillText(t.name.toUpperCase(), r.x + r.w / 2, r.y + r.h - 5, r.w - 9);
+    ctx.restore();
+    ctx.strokeStyle = selected ? '#ffd133' : '#b0d4ff42';
+    ctx.lineWidth = selected ? 4 : 1;
+    roundRect(ctx, r.x, r.y, r.w, r.h, 4);
+    ctx.stroke();
     ctx.globalAlpha = 1;
 
     if (!taken) zones.push({ id: `t${i}`, x: r.x, y: r.y, w: r.w, h: r.h });
@@ -214,16 +256,15 @@ export function drawTeamSelect(ctx, sel, time, career = false, run = false) {
 
   // Selected team's full name, its overall, and the star it is built around — so picking a team
   // is an informed choice rather than picking a colour.
-  const cur = TEAMS[sel.cursor];
   const baseY = GRID_Y + ROWS * (CELL_H + GAP) + 22;
-  boldText(ctx, fullName(cur).toUpperCase(), VIEW_W / 2, baseY, 22, onDark(cur), 'center');
+  boldText(ctx, cur.city.toUpperCase() + '  /  ' + cur.bias, VIEW_W / 2, baseY, 19, '#e5f0ff', 'center');
 
   // Flanking the name on the SAME baseline — the row below is where the buttons live.
   const roster = rosterFor(sel.cursor);
   const star = roster.players.find((p) => p.star)
     || roster.players.slice().sort((a, b) => b.overall - a.overall)[0];
   const ovrColor = roster.overall >= 82 ? '#8fd6a0' : roster.overall <= 73 ? '#ff8a6b' : '#dfe6f0';
-  boldText(ctx, `EST. ${cur.est}  ·  ${cur.folded ? `FOLDED ${cur.folded}` : cur.div ? divisionName(cur).toUpperCase() : 'ALL TIME'}  ·  OVR ${roster.overall}  ${cur.bias}`, VIEW_W / 2 - 230, baseY, 16, ovrColor, 'right');
+  boldText(ctx, `EST. ${cur.est}  ·  ${cur.folded ? `FOLDED ${cur.folded}` : cur.div ? divisionName(cur).toUpperCase() : 'ALL TIME'}  ·  OVR ${roster.overall}`, VIEW_W / 2 - 230, baseY, 16, ovrColor, 'right');
   if (star) {
     boldText(ctx, `★ ${star.role} ${star.name.last.toUpperCase()} ${star.overall}`,
       VIEW_W / 2 + 230, baseY, 19, '#ffd23f', 'left');
@@ -288,16 +329,29 @@ export function drawTeamSelect(ctx, sel, time, career = false, run = false) {
 
 function drawButton(ctx, r, label, color, time, pulse = false) {
   const glow = pulse ? 0.5 + 0.5 * Math.sin(time * 4) : 1;
-  ctx.fillStyle = 'rgba(12,17,26,0.9)';
-  roundRect(ctx, r.x, r.y, r.w, r.h, 10);
+  ctx.fillStyle = pulse ? '#ffce24' : '#113261';
+  roundRect(ctx, r.x, r.y, r.w, r.h, 4);
   ctx.fill();
   ctx.strokeStyle = color;
   ctx.globalAlpha = pulse ? 0.55 + glow * 0.45 : 1;
   ctx.lineWidth = 3;
-  roundRect(ctx, r.x, r.y, r.w, r.h, 10);
+  roundRect(ctx, r.x, r.y, r.w, r.h, 4);
   ctx.stroke();
   ctx.globalAlpha = 1;
-  boldText(ctx, label, r.x + r.w / 2, r.y + r.h / 2 + 9, 24, color, 'center');
+  ctx.fillStyle = pulse ? '#071228' : '#fff';
+  ctx.font = 'italic 900 24px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(label, r.x + r.w / 2 + 21, r.y + r.h / 2 + 9);
+  if (pulse) emblem(ctx, 47, r.x + 38, r.y + 28, 27);
+  else {
+    ctx.save();
+    ctx.translate(r.x + 38, r.y + 27);
+    ctx.rotate(-0.23);
+    ctx.fillRect(-14, -14, 28, 28);
+    ctx.fillStyle = '#113261';
+    for (const d of [-8, 0, 8]) ctx.fillRect(d - 2, d - 2, 5, 5);
+    ctx.restore();
+  }
 }
 
 /** SOLO -> VERSUS -> CO-OP -> SOLO. One button, because three buttons for one choice is a menu. */

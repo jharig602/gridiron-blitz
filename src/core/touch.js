@@ -472,6 +472,20 @@ function bindAction(p, key, b) {
 // Rendering
 // ---------------------------------------------------------------------------------------------
 
+// Symbols sit inside the same touch circles as the actions they represent.
+const shapes = {
+  turbo: 'M0 -20L-15 4H-3L-9 21L16 -5H4L13 -20Z',
+  juke: 'M-16 18L3 0H-10L3 -13H-4L-2 -19H18L14 -1H8L9 -8L6 -6H19L-6 18Z',
+  dive: 'M-19 5L3 -8L18 -13L7 -1L-8 8ZM-19 -5L-3 -12L-8 -6ZM-8 15L11 5L4 12Z',
+  spin: 'M13 0A14 14 0 1 0 10 11L5 7A8 8 0 1 1 7 0L1 -2L11 9L21 -2Z',
+  tuck: 'M-19 -16L-4 0L-19 16H-9L6 0L-9 -16ZM-3 -16L12 0L-3 16H7L22 0L7 -16Z',
+  swap: 'M-18 -10H6V-17L19 -7L6 3V-4H-18ZM18 6H-6V0L-19 9L-6 18V12H18Z',
+  snap: 'M-19 9L0 -11L19 9V0L0 -20L-19 0ZM-15 20L0 5L15 20V11L0 -4L-15 11Z',
+  kick: 'M-16 -18L-3 -18L-3 1L15 7L19 13L-18 13ZM4 -4L10 -16L14 -12ZM9 0L19 -8L21 -3Z',
+  pitch: 'M-19 13Q-17 -10 6 -10L5 -17L20 -6L5 5L6 -3Q-10 -2 -19 13Z',
+  pause: 'M-14 -17H-4V17H-14ZM4 -17H14V17H4Z',
+};
+const glyphs = {};
 export function drawTouchControls(ctx) {
   if (!enabled || layout === 'none') return;
   ctx.save();
@@ -510,13 +524,20 @@ export function drawTouchControls(ctx) {
     const s = btnState[id];
     const pressed = s.down;
 
-    ctx.globalAlpha = pressed ? 0.94 : 0.58;
-    ctx.fillStyle = pressed ? b.color : 'rgba(10,15,24,0.78)';
+    ctx.globalAlpha = pressed ? 0.97 : 0.84;
+    const bg = ctx.createLinearGradient(0, b.y - b.r, 0, b.y + b.r);
+    bg.addColorStop(0, '#24426b');
+    bg.addColorStop(0.55, '#08142d');
+    bg.addColorStop(1, '#03091d');
+    ctx.fillStyle = pressed ? b.color : bg;
     ctx.beginPath();
     ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.globalAlpha = pressed ? 1 : 0.82;
+    ctx.strokeStyle = '#040c1e';
+    ctx.lineWidth = 10;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
     ctx.strokeStyle = b.color;
     ctx.lineWidth = 4;
     ctx.stroke();
@@ -533,10 +554,19 @@ export function drawTouchControls(ctx) {
 
     ctx.globalAlpha = 1;
     ctx.fillStyle = pressed ? '#0b1018' : b.color;
-    setFont(ctx, b.label.length > 2 ? b.r * 0.38 : b.r * 0.72);
+    if (shapes[id]) {
+      ctx.save();
+      ctx.translate(b.x, b.y - (id === 'pause' ? 0 : b.r * 0.22));
+      ctx.scale(b.r / 49, b.r / 49);
+      ctx.fill(glyphs[id] ||= new Path2D(shapes[id]));
+      ctx.restore();
+      if (id === 'pause') continue;
+    }
+    ctx.fillStyle = pressed ? '#091328' : '#ffffff';
+    setFont(ctx, shapes[id] ? b.r * 0.34 : b.r * 0.82);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(b.label, b.x, b.y + 1);
+    ctx.fillText(b.label, b.x, b.y + (shapes[id] ? b.r * 0.41 : 1), b.r * 1.62);
   }
 
   ctx.restore();

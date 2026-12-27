@@ -1,3 +1,4 @@
+import { modeArt } from './art.js';
 import { setCrowdVolume } from '../core/audio.js';
 import { VIEW_W, VIEW_H } from '../tuning.js';
 import { boldText, roundRect } from '../core/draw.js';
@@ -222,7 +223,10 @@ export function drawSettingsUI(ctx, ui, backdrop) {
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   }
 
-  boldText(ctx, 'SETTINGS', VIEW_W / 2, 56, 38, '#f5c518', 'center');
+  modeArt(ctx, 5, 0, 0, VIEW_W, VIEW_H);
+  ctx.fillStyle = '#040d21cc';
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  boldText(ctx, 'SETTINGS', VIEW_W / 2, 56, 38, '#ffda39', 'center');
 
   const list = rows();
   const zones = [];
@@ -243,26 +247,26 @@ export function drawSettingsUI(ctx, ui, backdrop) {
     for (let i = from; i < to; i++) {
       const r = list[i];
       if (r.kind === 'head') {
-        boldText(ctx, r.label, x, y + 12, 14, 'rgba(150,170,200,0.75)');
+        boldText(ctx, r.label, x, y + 12, 14, '#84dbff');
         ctx.fillStyle = 'rgba(140,170,215,0.22)';
         ctx.fillRect(x, y + 19, colW, 1);
         y += 28;
         continue;
       }
       const on = i === ui.index;
-      ctx.fillStyle = on ? 'rgba(48,70,104,0.96)' : 'rgba(12,17,26,0.86)';
-      roundRect(ctx, x, y, colW, rowH, 8);
+      ctx.fillStyle = on ? '#174892' : '#0a1933f2';
+      roundRect(ctx, x, y, colW, rowH, 4);
       ctx.fill();
       ctx.strokeStyle = on ? '#ffd23f' : 'rgba(140,170,215,0.22)';
       ctx.lineWidth = on ? 3 : 2;
-      roundRect(ctx, x, y, colW, rowH, 8);
+      roundRect(ctx, x, y, colW, rowH, 4);
       ctx.stroke();
 
       boldText(ctx, r.label, x + 18, y + 19 - up, 15, on ? '#fff' : '#dfe6f0');
       ctx.font = '600 12px system-ui, sans-serif';
-      ctx.fillStyle = 'rgba(170,188,212,0.7)';
+      ctx.fillStyle = '#b7cce3';
       ctx.textAlign = 'left';
-      ctx.fillText(r.blurb || '', x + 18, y + 34 - up);
+      ctx.fillText(r.blurb || '', x + 18, y + 34 - up, r.kind === 'slider' ? 216 : 320);
 
       const valueColour = r.kind === 'toggle'
         ? (r.on ? '#8fd6a0' : 'rgba(150,168,195,0.6)')

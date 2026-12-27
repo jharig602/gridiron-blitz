@@ -1,3 +1,5 @@
+import { clamp } from '../core/mathx.js';
+import { modeArt } from './art.js';
 import { VIEW_W, VIEW_H, GAUNTLET, DAILY } from '../tuning.js';
 import { boldText, roundRect, setFont } from '../core/draw.js';
 import { registerTapZones, consumeTap } from '../core/touch.js';
@@ -324,7 +326,14 @@ function drawTrophies(ctx) {
     ctx.strokeStyle = got ? 'rgba(255,210,63,0.75)' : 'rgba(140,170,215,0.2)';
     ctx.lineWidth = 2;
     ctx.stroke();
-    cup(ctx, x + 32, y + 33, 19, got ? GOLD : 'rgba(150,170,205,0.28)');
+    cup(ctx, x + 32, y + 33, 19, got ? GOLD : '#697d9c');
+    if (t.of && !got) {
+      const f = clamp(t.at(p, { days: daily.streak() }) / t.of, 0, 1);
+      ctx.fillStyle = '#31415c';
+      ctx.fillRect(x + 62, y + 57, w - 78, 3);
+      ctx.fillStyle = GOLD;
+      ctx.fillRect(x + 62, y + 57, (w - 78) * f, 3);
+    }
     boldText(ctx, t.name, x + 62, y + 28, fit(ctx, t.name, w - 74, 15), got ? GOLD : '#c3cfdf');
     const at = t.of && !got ? Math.min(t.of, t.at(p, { days: daily.streak() })) : null;
     text(ctx, at != null ? `${t.blurb}  (${at}/${t.of})` : t.blurb, x + 62, y + 48, 12, got ? '#e9dcae' : DIM);
@@ -342,6 +351,10 @@ function cup(ctx, x, y, r, color) {
 
 export function drawArcade(ctx, ui, backdrop) {
   backdrop(ctx);
+  const art = ui.view === 'trophies' ? 4 : ui.view === 'daily' ? 3 : 2;
+  modeArt(ctx, art, 0, 0, VIEW_W, VIEW_H);
+  ctx.fillStyle = '#030b1bd8';
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   const zones = ui.view === 'trophies' ? drawTrophies(ctx) : ui.view === 'daily' ? drawDaily(ctx, ui) : drawGauntlet(ctx, ui);
   if (ui.view !== 'trophies') text(ctx, legend(buttons(ui).length > 1 ? 'LEFT / RIGHT to choose   -   ENTER   -   BACKSPACE goes back' : 'ENTER   -   BACKSPACE goes back'), VIEW_W / 2, VIEW_H - 22, 14, 'rgba(190,204,224,0.65)', 'center');
   registerTapZones(zones);

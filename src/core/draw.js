@@ -1,10 +1,10 @@
-import { BODY, HIT, FIRE, CELEB, SPRITE, BALL } from '../tuning.js';
+import { drawMark } from '../gl/paint.js';
+import { VIEW_W, VIEW_H, BODY, HIT, FIRE, CELEB, SPRITE, BALL } from '../tuning.js';
 import { drawHeightOf, girthOf } from '../data/bodies.js';
 import { clamp, angleDiff } from './mathx.js';
 
 /**
- * Canvas primitives and the programmatic player sprite. No image assets, ever — everything on
- * screen is drawn from code so there is nothing to download and nothing to keep in sync.
+ * Canvas primitives and the programmatic player sprite. Both renderers share the team marks.
  *
  * All world positions arrive here already projected; this file never touches world coordinates
  * except through camera.project().
@@ -49,10 +49,16 @@ export function drawShadow(ctx, cam, e) {
   const rw = HIT.RADIUS * g.s * 1.05 * lift;
   const rh = rw * 0.34;
   ctx.save();
-  ctx.globalAlpha = 0.34 * lift;
-  ctx.fillStyle = '#000';
+  ctx.globalAlpha = 0.54 * lift;
+  const shade = ctx.createRadialGradient(0, 0, 0, 0, 0, rw * 1.45);
+  shade.addColorStop(0, '#02091a');
+  shade.addColorStop(0.5, '#02091acc');
+  shade.addColorStop(1, '#02091a00');
+  ctx.fillStyle = shade;
+  ctx.translate(g.sx, g.sy);
+  ctx.scale(1, rh / rw);
   ctx.beginPath();
-  ctx.ellipse(g.sx, g.sy, rw, rh, 0, 0, Math.PI * 2);
+  ctx.arc(0, 0, rw * 1.45, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }
@@ -378,7 +384,7 @@ const OUTLINE = 'rgba(8,8,12,0.92)';
  * Detail falls away with distance (SPRITE.DETAIL_PX). At 40 yards a man is 40px tall and the
  * silhouette is all anybody reads, so far bodies skip the shading and trim and stay cheap.
  */
-export function drawPlayer(ctx, cam, e, holding = false) {
+export function drawPlayer(ctx, cam, e, holding = false, teamIdx = null) {
   const p = cam.project(e.dx, e.dy, e.dz);
   if (!p.visible) return;
 
@@ -433,7 +439,7 @@ export function drawPlayer(ctx, cam, e, holding = false) {
   // --- the skeleton ---------------------------------------------------------------------------
   // WIDTH comes from weight (girth), height from the body. The head is deliberately NOT girthed:
   // a 330-pound man does not have a 30% larger skull.
-  const g = girthOf(e);
+  const g = girthOf(e) * 1.16;
   const run = clamp(e.speed / 12, 0, 1);
   const cyc = Math.sin(e.animT * Math.PI * 2);
   const bob = Math.abs(cyc) * run * h * 0.025;
@@ -471,10 +477,10 @@ export function drawPlayer(ctx, cam, e, holding = false) {
     const hx = s * h * 0.085 * g * (0.35 + 0.65 * open);
     const hip = { x: hx, y: hipY };
     const knee = {
-      x: hx * (1 + 0.35 * cr) + stride * 0.55 + dir * prof * lift * 0.5,
+      x: hx * (1.29 + 0.38 * cr) + stride * 0.55 + dir * prof * lift * 0.5,
       y: -h * (0.215 - 0.04 * cr) - lift * 0.75,
     };
-    const ankle = { x: hx * (1 + 0.25 * cr) + stride, y: -h * 0.05 - lift };
+    const ankle = { x: hx * (1.52 + 0.31 * cr) + stride, y: -h * 0.05 - lift };
     // THE KICK. His kicking leg swings through and up, toward the middle of his body — seen from
     // behind, which is how the camera always sees a kicker, that is a foot rising past his hip.
     if (kickSwing > 0 && s === kickLeg) {
@@ -518,8 +524,8 @@ export function drawPlayer(ctx, cam, e, holding = false) {
       const swing = pump * h * 0.15 * prof * dir;
       const rise = Math.max(0, pump) * h * 0.1 * open;
       const bend = run * h * 0.035;
-      el = { x: sh.x + s * h * 0.035 * open + swing * 0.5, y: sh.y + h * 0.13 - rise * 0.4 };
-      hd = { x: sh.x + s * (h * 0.01 * open - bend * open) + swing, y: sh.y + h * 0.255 - rise - bend };
+      el = { x: sh.x + s * h * 0.072 * open + swing * 0.5, y: sh.y + h * 0.13 - rise * 0.4 };
+      hd = { x: sh.x + s * (h * -0.035 * open - bend * open) + swing, y: sh.y + h * 0.207 - rise - bend };
     }
     if (cr > 0) {
       // Down in a stance the hands go to the turf in front of him — or onto the ball.
@@ -534,8 +540,8 @@ export function drawPlayer(ctx, cam, e, holding = false) {
 
   // Helmet. BIG HEADS rides on the entity (set in paint) so core/ never imports from game/.
   const hs = e.headScale ?? 1;
-  const rx = h * 0.142 * hs;
-  const ry = h * 0.15 * hs;
+  const rx = h * 0.17 * hs;
+  const ry = h * 0.169 * hs;
   const cx = side * rx * 0.08;
   const cy = T.shY - ry * 0.78 + h * 0.02 * cr;
 
@@ -663,7 +669,7 @@ export function drawPlayer(ctx, cam, e, holding = false) {
     ctx.lineTo(T.tw / 2, T.waistY);
     ctx.stroke();
     ctx.lineWidth = Math.max(1, h * 0.011);
-    ctx.strokeStyle = darken(jersey, 0.3);
+    ctx.strokeStyle = u.sleeveBand;
     for (const s of [-1, 1]) {
       ctx.beginPath();
       ctx.moveTo(s * T.pw * 0.2, T.shY + h * 0.004);
@@ -675,7 +681,7 @@ export function drawPlayer(ctx, cam, e, holding = false) {
   // The number: on the back seen from behind, on the chest from the front, nowhere in profile.
   if (h >= SPRITE.NUMBER_PX && e.num != null && open > 0.45 && cr < 0.6) {
     const backSide = back > 0;
-    const px = Math.round(h * (backSide ? 0.19 : 0.145));
+    const px = Math.round(h * (backSide ? 0.207 : 0.16));
     const ny = backSide ? (T.shY + T.waistY) / 2 + h * 0.01 : T.shY + h * 0.17;
     ctx.save();
     ctx.scale(open, 1);
@@ -779,18 +785,18 @@ export function drawPlayer(ctx, cam, e, holding = false) {
 
     // A team decal on the side of the shell, in profile.
     if (h >= SPRITE.MASK_PX && Math.abs(side) > 0.55) {
-      ctx.fillStyle = u.stripe;
-      ctx.beginPath();
-      ctx.arc(cx - dir * rx * 0.16, cy + ry * 0.04, rx * 0.27 * Math.abs(side), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = jersey;
-      ctx.beginPath();
-      ctx.arc(cx - dir * rx * 0.16, cy + ry * 0.04, rx * 0.13 * Math.abs(side), 0, Math.PI * 2);
-      ctx.fill();
+      drawMark(ctx, teamIdx, cx - dir * rx * 0.21, cy, rx * 0.61 * Math.abs(side), u.stripe, u.numberEdge);
     }
 
-    // Gloss.
-    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    if (back > 0.86) {
+      ctx.fillStyle = '#101931';
+      ctx.fillRect(cx - rx * 0.58, cy + ry * 0.37, rx * 1.16, ry * 0.36);
+      ctx.fillStyle = '#fff';
+      ctx.textAlign = 'center';
+      ctx.font = '900 ' + ry * 0.34 + 'px system-ui, sans-serif';
+      ctx.fillText(String(e.num ?? ''), cx, cy + ry * 0.67);
+    }
+    ctx.fillStyle = 'rgba(255,255,255,0.62)';
     ctx.beginPath();
     ctx.ellipse(cx - rx * 0.36, cy - ry * 0.5, rx * 0.26, ry * 0.13, -0.5, 0, Math.PI * 2);
     ctx.fill();
@@ -816,7 +822,12 @@ export function drawPlayer(ctx, cam, e, holding = false) {
     ctx.ellipse(fx, fy, fw * 0.5, fh * 0.5, 0, 0, Math.PI * 2);
     ctx.fill();
     if (look.visor && fine) {
-      ctx.fillStyle = look.visor === 'tint' ? 'rgba(18,22,34,0.92)' : 'rgba(190,225,255,0.38)';
+      const glass = ctx.createLinearGradient(0, fy - fh * 0.42, 0, fy - fh * 0.12);
+      glass.addColorStop(0, '#081932');
+      glass.addColorStop(0.42, '#81ddff');
+      glass.addColorStop(0.57, '#22629b');
+      glass.addColorStop(1, '#040918');
+      ctx.fillStyle = look.visor === 'tint' || e.star || e.num % 3 === 0 ? glass : 'rgba(190,225,255,0.38)';
       ctx.fillRect(fx - fw * 0.5, fy - fh * 0.42, fw, fh * 0.3);
     }
     ctx.restore();
@@ -1097,8 +1108,21 @@ export function drawReceiverIcon(ctx, cam, receiver, label, charge = 0, open = 2
   // Bigger the better he is open, so it does not rest on telling red from green.
   const r = clamp(0.55 * p.s, 11, 26) * [0.86, 1, 1.2][open];
 
+  // Pin wide routes to the sideline, with enough room for the full charge ring.
+  const pad = 1.5 * r + 3;
+  const sx = clamp(p.sx, pad, VIEW_W - pad);
+  const sy = clamp(p.sy, pad, VIEW_H - pad);
   ctx.save();
-  ctx.translate(p.sx, p.sy);
+  ctx.translate(sx, sy);
+  if (sx !== p.sx) {
+    const d = p.sx < sx ? -1 : 1;
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.moveTo(d * r * 1.47, 0);
+    ctx.lineTo(d * r * 1.12, -r * 0.27);
+    ctx.lineTo(d * r * 1.12, r * 0.27);
+    ctx.fill();
+  }
 
   // Charge ring — fills as you hold, showing the lob building up.
   if (charge > 0) {
@@ -1123,6 +1147,8 @@ export function drawReceiverIcon(ctx, cam, receiver, label, charge = 0, open = 2
   ctx.textBaseline = 'middle';
   ctx.fillText(label, 0, r * 0.06);
   ctx.restore();
+  const hit = clamp(0.55 * p.s, 11, 26) + 8;
+  return { x: sx - hit, y: sy - hit, w: hit * 2, h: hit * 2 };
 }
 
 /** Painter's algorithm: far bodies first, so near ones overlap them correctly. */

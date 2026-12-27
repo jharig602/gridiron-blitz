@@ -8,7 +8,7 @@ import { onPad, labelFor } from '../core/input.js';
 import { nextScoreWins, downLabel, clockLabel, quarterLabel, toGo } from '../game/playstate.js';
 import { feed as boothFeed } from '../game/announcer.js';
 import { scene3d } from '../gl/index.js';
-import { onDark } from './badge.js';
+import { onDark, teamBadge } from './badge.js';
 import { drawPlayGrid } from './playgrid.js';
 import { TEAMS } from '../data/teams.js';
 
@@ -430,64 +430,83 @@ function drawPatMeter(ctx, state) {
 }
 
 function drawScoreBar(ctx, state, g) {
-  const w = 560;
-  const h = 56;
-  const x = (VIEW_W - w) / 2;
-  const y = 12;
-
-  ctx.fillStyle = PANEL;
-  roundRect(ctx, x, y, w, h, 8);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(140,170,215,0.28)';
-  ctx.lineWidth = 1.5;
-  roundRect(ctx, x, y, w, h, 8);
-  ctx.stroke();
-
-  const homeOnOffense = g.possession === 0;
-  const away = state.teams[1];
-  const home = state.teams[0];
-
-  // Home
-  boldText(ctx, home.abbr, x + 18, y + 38, 26, onDark(home));
-  boldText(ctx, String(g.score[0]), x + 108, y + 40, 32, '#fff');
-  // Away
-  boldText(ctx, String(g.score[1]), x + w - 108, y + 40, 32, '#fff', 'right');
-  boldText(ctx, away.abbr, x + w - 18, y + 38, 26, onDark(away), 'right');
-
-  // The clock, and whether it is RUNNING. A stopped clock that looks identical to a running one
-  // makes the whole stoppage rule invisible — the player has no way to know an incompletion just
-  // bought him anything. Stopped goes white and says so.
-  if (g.phase === 'halftime') {
-    boldText(ctx, 'HALFTIME', VIEW_W / 2, y + 38, 26, '#ffd23f', 'center');
-    return;
+  const mid = VIEW_W / 2;
+  const half = g.phase === 'halftime';
+  const inPlay = !half && g.phase !== 'overtime' && g.phase !== 'final';
+  const stopped = inPlay && g.clockStopped && g.phase !== 'live' && !g.ot;
+  const gold = '#ffd133';
+  ctx.save();
+  ctx.translate(mid, 12);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  // Mirrored bevels keep the scores next to the clock, with the crests at the ends.
+  const plate = (a, b, h, bevel, fill) => {
+    ctx.beginPath();
+    ctx.moveTo(-a, b);
+    ctx.lineTo(a, b);
+    ctx.lineTo(a - bevel, b + h);
+    ctx.lineTo(bevel - a, b + h);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+  };
+  plate(319, 3, 59, 16, '#010714aa');
+  plate(318, 0, 58, 16, '#071228');
+  for (let i = 0; i < 2; i++) {
+    const t = state.teams[i];
+    const dir = i ? 1 : -1;
+    ctx.save();
+    ctx.scale(dir, 1);
+    ctx.beginPath();
+    ctx.moveTo(149, 2);
+    ctx.lineTo(315, 2);
+    ctx.lineTo(300, 56);
+    ctx.lineTo(135, 56);
+    ctx.closePath();
+    ctx.clip();
+    ctx.fillStyle = t.color;
+    ctx.fillRect(134, 0, 185, 58);
+    const shadow = ctx.createLinearGradient(148, 0, 297, 0);
+    shadow.addColorStop(0, '#030918c9');
+    shadow.addColorStop(0.54, '#03091888');
+    shadow.addColorStop(1, '#03091815');
+    ctx.fillStyle = shadow;
+    ctx.fillRect(134, 0, 185, 58);
+    ctx.fillStyle = t.accent;
+    ctx.fillRect(134, 52, 185, 4);
+    ctx.restore();
+    teamBadge(ctx, state.matchup[i], dir * 269, 28, 17);
+    ctx.font = 'italic 900 24px system-ui, sans-serif';
+    ctx.fillStyle = '#fff';
+    ctx.fillText(t.abbr, dir * 199, 29, 78);
+    ctx.font = '900 34px system-ui, sans-serif';
+    ctx.fillText(String(g.score[i]), dir * 107, 28, 58);
+    if (inPlay && g.possession === i) {
+      ctx.fillStyle = gold;
+      ctx.beginPath();
+      ctx.moveTo(dir * 156, 20);
+      ctx.lineTo(dir * 145, 28);
+      ctx.lineTo(dir * 156, 36);
+      ctx.fill();
+    }
   }
-  const stopped = g.clockStopped && g.phase !== 'live' && !g.ot;
-  boldText(ctx, clockLabel(g), VIEW_W / 2, y + 30, 26, stopped ? '#ffffff' : '#ffd23f', 'center');
-  boldText(ctx, quarterLabel(g), VIEW_W / 2, y + 50, g.ot ? 12 : 15, nextScoreWins(g) ? '#ff9a6b' : '#9fb0c8', 'center');
-  if (stopped) boldText(ctx, 'CLOCK STOPPED', VIEW_W / 2, y + 66, 11, '#8fd6a0', 'center');
-
-  if (g.phase === 'overtime' || g.phase === 'final') return;
-
-  // Possession arrow
-  const ax = homeOnOffense ? x + 150 : x - 22 + w - 150;
-  ctx.fillStyle = '#ffd23f';
-  ctx.beginPath();
-  ctx.moveTo(ax, y + 22);
-  ctx.lineTo(ax + (homeOnOffense ? 14 : -14), y + 29);
-  ctx.lineTo(ax, y + 36);
-  ctx.closePath();
-  ctx.fill();
-
-  // Down and distance, or that it is a kick. A kickoff has its own title under here until it is in the air.
-  const pk = state.pat;
-  if (pk?.active && pk.kind === 'KICKOFF') return;
-  const what = g.isKickoff ? `${g.kick === 'PUNT' ? 'PUNT' : 'KICKOFF'} RETURN` : downLabel(g);
-  const dw = 220;
-  const dx = (VIEW_W - dw) / 2;
-  ctx.fillStyle = PANEL;
-  roundRect(ctx, dx, y + h + 4, dw, 30, 6);
-  ctx.fill();
-  boldText(ctx, what, VIEW_W / 2, y + h + 26, 20, '#fff', 'center');
+  plate(78, 2, 54, 8, '#182b4a');
+  ctx.font = '900 25px system-ui, sans-serif';
+  ctx.fillStyle = stopped ? '#fff' : gold;
+  ctx.fillText(half ? 'HALFTIME' : clockLabel(g), 0, half ? 29 : 20, 130);
+  if (!half) {
+    ctx.fillStyle = stopped ? '#84f1cd' : nextScoreWins(g) ? '#ff9a6b' : '#c6dbff';
+    ctx.font = '800 13px system-ui, sans-serif';
+    ctx.fillText(quarterLabel(g) + (stopped ? '  •  CLOCK STOPPED' : ''), 0, 44, 128);
+  }
+  if (inPlay && !(state.pat?.active && state.pat.kind === 'KICKOFF')) {
+    const what = g.isKickoff ? (g.kick === 'PUNT' ? 'PUNT RETURN' : 'KICKOFF RETURN') : downLabel(g);
+    plate(113, 58, 31, 10, gold);
+    ctx.font = 'italic 900 19px system-ui, sans-serif';
+    ctx.fillStyle = '#071228';
+    ctx.fillText(what, 0, 74, 193);
+  }
+  ctx.restore();
 }
 
 /**
@@ -499,24 +518,56 @@ function drawScoreBar(ctx, state, g) {
 function drawMeters(ctx, state, seat, right) {
   const p = seat.player;
   if (!p) return;
-  const bw = right ? 240 : 300;
-  const bh = 22;
-  const bx = right ? VIEW_W - 34 - bw : 34;
-  const by = VIEW_H - 54;
-  // Side labels sit outside the bar, so they flip to the inboard side on the right-hand meter.
-  const sideX = right ? bx - 22 : bx + bw + 22;
-  const sideAlign = right ? 'right' : 'left';
+  const bw = right ? 190 : 204;
+  const bh = 15;
+  const left = right ? VIEW_W - 356 : 18;
+  const bx = left + 70, by = VIEW_H - 46;
+  const sideX = bx + bw + 10, sideAlign = 'left';
   const frac = p.turbo / TURBO.MAX;
+  const club = state.matchup[seat.team];
+  ctx.save();
+  ctx.translate(left, by);
+  const wash = ctx.createLinearGradient(0, 0, 333, 0);
+  wash.addColorStop(0, TEAMS[club]?.endzone || '#21355e');
+  wash.addColorStop(0.29, '#071329f7');
+  wash.addColorStop(1, '#040c1eee');
+  ctx.fillStyle = wash;
+  ctx.fill(new Path2D('M0 -47H339L329 31H0Z'));
+  ctx.fillStyle = p.turboActive ? '#51f4ff' : '#ffd436';
+  ctx.fillRect(0, -49, 339, 3);
+  teamBadge(ctx, club, 33, -7, 21);
+  ctx.textAlign = 'left';
+  ctx.font = 'italic 900 17px system-ui, sans-serif';
+  ctx.fillStyle = '#ffffff';
+  const tag = state.twoPlayer ? 'P' + (seat.slot + 1) + '  ' : '';
+  ctx.fillText(tag + '#' + p.num + '  ' + (p.name?.last || '').toUpperCase() + '  ' + p.role, 70, -26, 184);
+  ctx.fillStyle = '#bce8ff';
+  ctx.fillText(p.overall != null ? 'OVR ' + p.overall : '', 261, -26, 64);
+  ctx.fillStyle = p.gassed ? '#ff7047' : '#ffdc55';
+  ctx.font = '900 13px system-ui, sans-serif';
+  ctx.fillText(p.gassed ? 'GASSED' : 'TURBO', 70, -8);
+  ctx.fillStyle = '#bad3ed';
+  ctx.fillText(p.traits?.join(' · ').toUpperCase() || '', 138, -8, 181);
+  ctx.restore();
 
-  ctx.fillStyle = 'rgba(0,0,0,0.55)';
-  roundRect(ctx, bx - 4, by - 4, bw + 8, bh + 8, 6);
-  ctx.fill();
-
+  ctx.save();
+  ctx.translate(bx, by);
+  ctx.transform(1, 0, -0.24, 1, 3, 0);
+  ctx.fillStyle = '#040e21ed';
+  ctx.fillRect(-4, -4, bw + 8, bh + 8);
+  ctx.fillStyle = '#25344a';
+  ctx.fillRect(0, 0, bw, bh);
   const empty = p.turbo < TURBO.MIN_TO_ENGAGE;
   const pulse = empty ? 0.55 + 0.45 * Math.sin(state.time * 14) : 1;
-  ctx.fillStyle = empty ? `rgba(200,60,50,${pulse})` : p.turboActive ? '#ffe680' : '#f5c518';
-  roundRect(ctx, bx, by, Math.max(0, bw * frac), bh, 4);
-  ctx.fill();
+  const gas = ctx.createLinearGradient(0, 0, bw, 0);
+  gas.addColorStop(0, p.turboActive ? '#26adff' : '#ff841e');
+  gas.addColorStop(1, p.turboActive ? '#a0ffff' : '#ffdf2b');
+  ctx.fillStyle = empty ? `rgba(240,60,50,${pulse})` : gas;
+  ctx.fillRect(0, 0, bw * clamp(frac, 0, 1), bh);
+  ctx.fillStyle = '#061226a8';
+  for (let i = 1; i < 15; i++) ctx.fillRect(bw * i / 15 - 1, 0, 2, bh);
+  ctx.fillStyle = '#ffffff44';
+  ctx.fillRect(0, 0, bw, 3);
 
   // Cost ticks, so affordability is readable rather than learned by failure.
   ctx.save();
@@ -524,58 +575,35 @@ function drawMeters(ctx, state, seat, right) {
     [MOVES.JUKE_COST, '#8fd6a0'],
     [MOVES.SPIN_COST, '#7fb6ff'],
   ]) {
-    const tx = bx + bw * (cost / TURBO.MAX);
+    const tx = bw * (cost / TURBO.MAX);
     ctx.strokeStyle = p.turbo >= cost ? col : 'rgba(255,255,255,0.18)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(tx, by);
-    ctx.lineTo(tx, by + bh);
+    ctx.moveTo(tx, 0);
+    ctx.lineTo(tx, bh);
     ctx.stroke();
   }
   ctx.restore();
 
   ctx.strokeStyle = 'rgba(255,255,255,0.35)';
   ctx.lineWidth = 2;
-  roundRect(ctx, bx, by, bw, bh, 4);
-  ctx.stroke();
-  // GASSED has to be unmissable. An empty meter that will never refill looks identical to one
-  // that is about to, and a player who does not know which he is looking at will keep waiting
-  // for a sprint that is not coming.
-  const tag = state.twoPlayer ? `P${seat.slot + 1} ` : '';
-  if (p.gassed) {
-    boldText(ctx, `${tag}GASSED`, bx, by - 10, 17, '#ff6b4a');
-  } else {
-    boldText(ctx, `${tag}TURBO`, bx, by - 10, 17, '#dfe6f0');
-  }
-
+  ctx.strokeRect(0, 0, bw, bh);
+  ctx.restore();
   const spinReady = p.spinCd <= 0 && p.turbo >= MOVES.SPIN_COST;
-  boldText(ctx, 'SPIN', sideX, by + bh - 4, 17, spinReady ? '#7fb6ff' : 'rgba(140,160,190,0.4)', sideAlign);
-
-  // Who you're driving — name, overall, and any traits. A rating you cannot see is a rating you
-  // cannot plan around, and the traits especially change how a player should be used.
-  const who = p.name ? `#${p.num} ${p.name.last.toUpperCase()}` : `#${p.num} ${p.role}`;
-  boldText(ctx, `${who}  ${p.role}`, bx, VIEW_H - 100, 15, '#9fb0c8');
-  if (p.overall != null) {
-    const w = ctx.measureText(`${who}  ${p.role}`).width;
-    boldText(ctx, `OVR ${p.overall}`, bx + w + 14, VIEW_H - 100, 15,
-      p.overall >= 85 ? '#8fd6a0' : p.overall <= 62 ? '#ff8a6b' : '#dfe6f0');
-  }
-  if (p.traits && p.traits.length) {
-    boldText(ctx, p.traits.join('  ·  ').toUpperCase(), bx, VIEW_H - 82, 13, '#ffd23f');
-  }
+  boldText(ctx, 'SPIN', sideX, by + bh - 2, 13, spinReady ? '#7fb6ff' : '#53657a', sideAlign);
 
   // FATIGUE, under the turbo meter and visibly different from it. Turbo is the burst you spend
   // during a play; this is the wind you lose between them, and a player who runs out has to come
   // off. Drawn thinner and duller so it never gets mistaken for the meter that matters moment
   // to moment.
   if (p.fatigue != null) {
-    const fy = by + bh + 7;
+    const fy = by + bh + 5;
     const f = clamp(p.fatigue / 100, 0, 1);
     ctx.fillStyle = 'rgba(255,255,255,0.12)';
     ctx.fillRect(bx, fy, bw, 5);
     ctx.fillStyle = f > 0.55 ? '#6fae7f' : f > 0.3 ? '#e0b64a' : '#ff6b4a';
     ctx.fillRect(bx, fy, bw * f, 5);
-    boldText(ctx, 'WIND', sideX, fy + 6, 13,
+    boldText(ctx, 'WIND', sideX, fy + 6, 11,
       f > 0.3 ? 'rgba(160,180,205,0.75)' : '#ff8a6b', sideAlign);
   }
 }
@@ -617,12 +645,12 @@ function drawBanner(ctx, state) {
  *
  * This is not decoration: the speech voices are whatever the machine happens to have installed,
  * so on a box with a bad voice — or none at all — the caption is what actually carries the
- * booth. It sits low and small so it never fights the result banner above it.
+ * booth. The line moves below the action while a result banner is up.
  */
 export function drawBooth(ctx, state) {
   if (boothFeed.t <= 0 || !boothFeed.text) return;
   const seat = boothFeed.who;
-  // Clear of the control hint at VIEW_H-104 — the caption box extends 21px above its baseline.
+  // Keep captions above the play during a drive, below the score and down.
   // While the cards are up it goes above them, where the banner has just been.
   const y = state.game.phase === 'halftime' ? VIEW_H - 68 : state.opening ? VIEW_H - 86 : state.postgame ? 594 : state.game.phase === 'playcall' ? 240 : VIEW_H - 150;
   ctx.save();
@@ -635,7 +663,8 @@ export function drawBooth(ctx, state) {
   const lineW = Math.max(...lines.map((l) => ctx.measureText(l).width));
   const total = tagW + lineW;
   const x = VIEW_W / 2 - total / 2;
-  const top = y - (lines.length - 1) * 25;
+  const inPlay = !state.opening && !state.postgame && ['live', 'presnap'].includes(state.game.phase);
+  const top = inPlay && state.bannerT <= 0 ? 139 : y - (lines.length - 1) * 25;
 
   ctx.fillStyle = 'rgba(6,9,15,0.76)';
   roundRect(ctx, x - 14, top - 21, total + 28, 32 + (lines.length - 1) * 25, 7);

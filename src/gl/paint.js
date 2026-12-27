@@ -1,10 +1,11 @@
+import { emblem, haveBadges } from '../ui/art.js';
 import { FIELD } from '../tuning.js';
 import { TEAMS } from '../data/teams.js';
 import { GHOSTS } from '../data/ghosts.js';
 import { mulberry32 } from '../core/rng.js';
 
 /**
- * Everything flat that gets painted once into a canvas and handed to the GPU: the 32 team marks,
+ * Everything flat that gets painted once into a canvas and handed to the GPU: the team marks,
  * jersey digits, the field's paint, the LED boards and the scoreboard. All drawn here, from
  * nothing — every mark is invented for this game.
  */
@@ -111,6 +112,7 @@ Object.assign(MARKS, {
 
 /** Draw a team's mark centred at x, y with half-size r. */
 export function drawMark(ctx, teamIdx, x, y, r, main, second) {
+  if (emblem(ctx, markCell(teamIdx), x, y, r)) return;
   const fn = MARKS[TEAMS[teamIdx]?.abbr];
   if (!fn) return;
   ctx.save();
@@ -120,18 +122,16 @@ export function drawMark(ctx, teamIdx, x, y, r, main, second) {
   ctx.restore();
 }
 
-/** Marks as masks: red is the main shape, green the second. Eight across, and as many rows as it takes. */
+/** Transparent full-colour helmet marks. Eight across, and as many rows as it takes. */
 export const MARK_ROWS = Math.ceil((TEAMS.length + GHOSTS.length) / 8);
 /** Which cell a team is in. The clubs that folded come after the forty. */
 export const markCell = (i) => (i < 0 ? TEAMS.length + GHOSTS.indexOf(i) : i);
 export function markAtlas(cell = 160) {
   const c = canvas(cell * 8, cell * MARK_ROWS);
   const x = c.getContext('2d');
-  x.fillStyle = '#000';
-  x.fillRect(0, 0, c.width, c.height);
   for (const i of [...TEAMS.keys(), ...GHOSTS]) {
     const at = markCell(i);
-    drawMark(x, i, ((at % 8) + 0.5) * cell, (Math.floor(at / 8) + 0.5) * cell, cell * 0.38, '#f00', '#0f0');
+    drawMark(x, i, ((at % 8) + 0.5) * cell, (Math.floor(at / 8) + 0.5) * cell, cell * 0.485, TEAMS[i].accent, TEAMS[i].color);
   }
   return c;
 }
@@ -195,24 +195,58 @@ export function fieldPaint(homeIdx, ppy = 32) {
     x.beginPath();
     x.rect(0, y0, FIELD.WIDTH, 10);
     x.clip();
-    x.globalAlpha = 0.16;
-    x.strokeStyle = '#fff';
-    x.lineWidth = 0.5;
-    for (let i = -12; i < 66; i += 2.2) { x.beginPath(); x.moveTo(i, y0); x.lineTo(i + 10, y0 + 10); x.stroke(); }
-    x.restore();
+    const wash = x.createLinearGradient(0, y0, 0, y0 + 10);
+    wash.addColorStop(0, t.dark);
+    wash.addColorStop(0.5, t.color);
+    wash.addColorStop(1, t.dark);
+    x.fillStyle = wash;
+    x.globalAlpha = 0.68;
+    x.fillRect(0, y0, FIELD.WIDTH, 10);
+    x.translate(FIELD.WIDTH / 2, y0 + 5);
+    x.rotate(turn);
+    for (const side of [-1, 1]) {
+      x.save();
+      x.scale(side, 1);
+      for (let i = 0; i < 4; i++) {
+        const at = 17.5 + i * 2.4;
+        x.globalAlpha = 0.14 + i * 0.19;
+        x.fillStyle = t.accent;
+        x.beginPath();
+        x.moveTo(at, 0); x.lineTo(at + 3, 5); x.lineTo(at + 4.6, 5);
+        x.lineTo(at + 1.6, 0); x.lineTo(at + 4.6, -5); x.lineTo(at + 3, -5);
+        x.fill();
+      }
+      x.restore();
+      x.fillStyle = t.accent;
+      x.fillRect(-26.67, side * 4.5 - 0.12, FIELD.WIDTH, 0.24);
+    }
     const word = (y0 < 0 ? t.city : t.name).toUpperCase();
+    x.globalAlpha = 1;
     x.font = '900 7px "Arial Black", Impact, sans-serif';
-    const wide = x.measureText(word).width;
-    text(word, FIELD.WIDTH / 2, y0 + 5, 7, t.accent, 0, t.dark, Math.min(1.35, 44 / wide));
+    const stretch = Math.min(1.7, 33 / x.measureText(word).width);
+    text(word, 0.15, -0.3, 7, t.dark, 0, '#070c19', stretch);
+    text(word, 0, 0.07, 7, t.accent, 0, t.dark, stretch);
+    x.restore();
   }
-  // Midfield. A disc of the team's colour with its mark on it.
-  const cx = FIELD.WIDTH / 2;
-  x.fillStyle = t.endzone;
-  x.beginPath(); x.arc(cx, 50, 7.4, 0, TAU); x.fill();
-  x.lineWidth = 0.4; x.strokeStyle = t.accent;
-  x.beginPath(); x.arc(cx, 50, 6.8, 0, TAU); x.stroke();
-  x.save(); x.translate(cx, 50); x.scale(1, -1);
-  drawMark(x, homeIdx, 0, 0, 5, t.accent, t.color === t.accent ? t.dark : lum(t.color) > 0.12 ? t.color : '#e9e9e4');
+  // A shield with three tapered wings on either side, in the home colours.
+  x.save();
+  x.translate(FIELD.WIDTH / 2, 50);
+  x.scale(1, -1);
+  for (const side of [-1, 1]) {
+    x.save();
+    x.scale(side, 1);
+    for (let j = 0; j < 3; j++) {
+      const y = j * 2.1 - 3.5;
+      const edge = 14 - j * 1.7;
+      poly(x, j === 1 ? t.accent : t.endzone, [5, y, edge, y, edge - 1.45, y + 1.64, 5, y + 1.64]);
+    }
+    x.restore();
+  }
+  for (const col of ['#f8f6e9', t.dark, t.accent, t.endzone]) {
+    poly(x, col, [-7.8, -6, 0, -7.4, 7.8, -6, 6.65, 2.9, 0, 8.1, -6.65, 2.9]);
+    x.scale(0.946, 0.946);
+  }
+  drawMark(x, homeIdx, 0, -0.95, 6.4, t.accent, lum(t.color) > 0.18 ? t.color : '#e9e9e4');
   x.restore();
 
   // Numbers, turned to face the sidelines the way they are on a real field.
@@ -259,6 +293,10 @@ export function ribbon(homeIdx, w = 4096, h = 64) {
   x.fillRect(0, 0, w, h);
   x.font = `900 ${h * 0.62}px "Arial Black", Impact, sans-serif`;
   x.textBaseline = 'middle';
+  x.fillStyle = t.color;
+  x.fillRect(0, 0, w, 4);
+  x.fillStyle = t.accent;
+  x.fillRect(0, h - 4, w, 4);
   let at = 30;
   let i = 0;
   while (true) {
@@ -304,7 +342,7 @@ export function createBoard(w = 1024, h = 400) {
     canvas: c,
     /** @returns {boolean} whether it was repainted */
     paint(teams, score, line, sub) {
-      const k = `${teams}|${score}|${line}|${sub}`;
+      const k = `${haveBadges()}|${teams}|${score}|${line}|${sub}`;
       if (k === key) return false;
       key = k;
       const g = x.createLinearGradient(0, 0, 0, h);
